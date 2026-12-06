@@ -11,7 +11,7 @@ import type {
   ExtractedLine,
   PackageRule,
   RateRule,
-} from "./store";
+} from "./engine/store-core";
 
 export interface AuditedLineResult {
   lineId: string;
