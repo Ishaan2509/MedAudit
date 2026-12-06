@@ -3,10 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   // Local development with a separate API process: set API_PROXY_TARGET=http://localhost:4000 so the browser
-  // talks to one origin (cookies just work). On Vercel leave it unset; vercel.json routes /api/v1/* to the function.
+  // talks to one origin (cookies just work). It runs before the filesystem, so it takes over from the
+  // src/app/api/v1 route handler. On Vercel leave it unset; that route serves /api/v1/* from the bundled Express app.
   async rewrites() {
     const target = process.env.API_PROXY_TARGET?.replace(/\/+$/, "");
-    return target ? [{ source: "/api/v1/:path*", destination: `${target}/api/v1/:path*` }] : [];
+    return { beforeFiles: target ? [{ source: "/api/v1/:path*", destination: `${target}/api/v1/:path*` }] : [] };
+  },
+  // The Express bundle is loaded at runtime (not imported), so tell output tracing to ship it with the API route.
+  outputFileTracingIncludes: {
+    "/api/v1/**": ["./api/_bundle.cjs"],
   },
   cacheComponents: false,
   partialPrefetching: false,
