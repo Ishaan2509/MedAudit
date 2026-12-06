@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm install && npm install --prefix backend",
+  "functions": { "api/index.ts": { "maxDuration": 30, "includeFiles": "backend/src/**" } },
+  "rewrites": [{ "source": "/api/v1/:path*", "destination": "/api" }]
+}

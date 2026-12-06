@@ -1,0 +1,29 @@
+import type { StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
+import { EMPTY_SNAPSHOT } from "../../../src/lib/engine/store-core.ts";
+import type { AuthUser } from "../../../src/lib/actions-meta.ts";
+
+/**
+ * What each role may read. Staff see everything. A patient receives ONLY their own cases and the records that belong to
+ * them; internal material (other patients, reference rates, internal audit log, analyst notes in other cases) is never sent.
+ */
+export function visibleSnapshot(snapshot: StoreSnapshot, user: AuthUser): StoreSnapshot {
+  if (user.role === "staff") return snapshot;
+  const mine = new Set(snapshot.cases.filter((item) => item.ownerId === user.id).map((item) => item.id));
+  const own = <T extends { caseId?: string }>(items: T[]) => items.filter((item) => item.caseId !== undefined && mine.has(item.caseId));
+  return {
+    ...EMPTY_SNAPSHOT,
+    cases: snapshot.cases.filter((item) => mine.has(item.id)),
+    documents: own(snapshot.documents),
+    findings: own(snapshot.findings),
+    lineItems: own(snapshot.lineItems),
+    notifications: snapshot.notifications.filter((item) => item.recipientId === user.id),
+    evidenceLinks: own(snapshot.evidenceLinks),
+    evidenceRequests: own(snapshot.evidenceRequests),
+    auditChecks: own(snapshot.auditChecks),
+    auditReviews: own(snapshot.auditReviews),
+    billVersions: own(snapshot.billVersions),
+    reportSnapshots: own(snapshot.reportSnapshots),
+    lineCorrections: own(snapshot.lineCorrections),
+    // evidencePolicies, rateRules, packageRules, auditLogs: internal only
+  };
+}

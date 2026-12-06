@@ -1,0 +1,60 @@
+// The complete set of workflow actions the UI can perform, bound to the framework-free engine.
+// Used in two places:
+//   * the browser demo (mock adapter) calls these directly;
+//   * the Express API executes the very same functions against the database-backed snapshot.
+// Keeping one implementation guarantees the API enforces exactly the rules the demo has always enforced.
+import * as S from "./engine/store-core.ts";
+import * as F from "./mock.ts";
+
+export const localActions = {
+  // patient + intake workflow
+  createAuditCase: F.createAuditCase,
+  intakeDecision: F.intakeDecision,
+  simulateDemoExtraction: F.simulateDemoExtraction,
+  confirmLine: S.confirmLine,
+  markLineUnknown: S.markLineUnknown,
+  confirmExtraction: S.confirmExtraction,
+  setConsent: S.setConsent,
+  saveInsuranceDetails: S.saveInsuranceDetails,
+  createEvidenceDocument: S.createEvidenceDocument,
+  createBillVersion: S.createBillVersion,
+  saveBillVersionLines: S.saveBillVersionLines,
+  // analyst workbench
+  runCaseAudit: S.runCaseAudit,
+  correctBillLine: S.correctBillLine,
+  validateLineQuantity: S.validateLineQuantity,
+  addEvidenceLink: S.addEvidenceLink,
+  createEvidenceRequest: S.createEvidenceRequest,
+  resolveEvidenceRequest: S.resolveEvidenceRequest,
+  recordAuditReview: S.recordAuditReview,
+  updateFindingDecision: S.updateFindingDecision,
+  addManualFinding: F.addManualFinding,
+  setFindingResponse: F.setFindingResponse,
+  escalateFinding: F.escalateFinding,
+  setQualityChecklistItem: S.setQualityChecklistItem,
+  completeQualityReview: S.completeQualityReview,
+  updateCaseStatus: S.updateCaseStatus,
+  updateCaseRouting: S.updateCaseRouting,
+  prepareReport: S.prepareReport,
+  // reference data administration
+  createRateRule: S.createRateRule,
+  createPackageRule: S.createPackageRule,
+  reviewRateRule: S.reviewRateRule,
+  reviewPackageRule: S.reviewPackageRule,
+  updateEvidencePolicy: S.updateEvidencePolicy,
+  createReferenceDocument: S.createReferenceDocument,
+  // patient resolution
+  selectPatientAction: F.selectPatientAction,
+  saveDraftLetter: F.saveDraftLetter,
+  approveDraftLetter: F.approveDraftLetter,
+  recordExternalSubmission: S.recordExternalSubmission,
+  recordExternalResponse: S.recordExternalResponse,
+  recordCaseOutcome: S.recordCaseOutcome,
+  // notifications
+  markNotificationRead: S.markNotificationRead,
+  markAllNotificationsRead: S.markAllNotificationsRead,
+} as const;
+
+export type LocalActions = typeof localActions;
+export type ActionName = keyof LocalActions;
+export const ACTION_NAMES = Object.keys(localActions) as ActionName[];

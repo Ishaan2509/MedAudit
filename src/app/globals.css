@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fffbf7;
+  --foreground: #26352f;
+  --deep-teal: #1e7a5f;
+  --dark-forest: #164d40;
+  --pale-mint: #f0f8f4;
+  --soft-sage: #a7d7c5;
+  --soft-grey: #e8efeb;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-teal: var(--deep-teal);
+  --color-forest: var(--dark-forest);
+  --color-mint: var(--pale-mint);
+  --color-sage: var(--soft-sage);
+  --color-border: var(--soft-grey);
+  --font-sans: var(--font-dm-sans);
+  --font-serif: var(--font-lora);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-dm-sans), Arial, sans-serif;
+}
+
+button, a, input, select, textarea {
+  transition: all 160ms ease;
+}
+
+.font-serif {
+  font-family: var(--font-lora), Georgia, serif;
+}
+
+.surface {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--soft-grey);
+  border-radius: 16px;
+  box-shadow: 0 8px 30px rgba(22, 77, 64, 0.035);
+}

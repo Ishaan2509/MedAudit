@@ -1,0 +1,82 @@
+// Authorization metadata for every workflow action (pure data; no React, no I/O).
+// The server consults this table before running an action. The browser never decides who may do what.
+import type { ActionName } from "./actions-local.ts";
+
+export type Role = "patient" | "staff";
+export interface AuthUser { id: string; name: string; role: Role }
+
+type Args = unknown[];
+const obj = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? value as Record<string, unknown> : {});
+
+export interface ActionMeta {
+  roles: Role[];
+  /** Where the case id is found in the arguments. Patients may only touch their own cases. */
+  caseId?: (args: Args) => string | undefined;
+  /** For actions keyed by a bill version id instead of a case id. */
+  versionId?: (args: Args) => string | undefined;
+  /** For actions keyed by a notification id. */
+  notificationId?: (args: Args) => string | undefined;
+  /** For actions keyed by a finding id (ownership is resolved through the finding's case). */
+  findingId?: (args: Args) => string | undefined;
+  /** Overwrite identity-bearing arguments with the authenticated user, so a client cannot act as someone else. */
+  inject?: (args: Args, user: AuthUser) => Args;
+}
+
+const first = (args: Args) => (typeof args[0] === "string" ? args[0] : undefined);
+const inputCase = (args: Args) => { const v = obj(args[0]).caseId; return typeof v === "string" ? v : undefined; };
+const withInput = (key: string) => (args: Args, user: AuthUser): Args => [{ ...obj(args[0]), [key]: user.name }, ...args.slice(1)];
+const atIndex = (index: number) => (args: Args, user: AuthUser): Args => { const next = [...args]; while (next.length < index) next.push(undefined); next[index] = user.name; return next; };
+
+const PATIENT: Role[] = ["patient"];
+const STAFF: Role[] = ["staff"];
+const BOTH: Role[] = ["patient", "staff"];
+
+export const ACTION_META: Record<ActionName, ActionMeta> = {
+  // ── patient + intake workflow ──
+  createAuditCase: { roles: PATIENT, inject: (args, user) => [{ ...obj(args[0]), ownerId: user.id }] },
+  intakeDecision: { roles: STAFF, caseId: first },
+  simulateDemoExtraction: { roles: BOTH, caseId: first },
+  confirmLine: { roles: PATIENT, caseId: first },
+  markLineUnknown: { roles: PATIENT, caseId: first },
+  confirmExtraction: { roles: PATIENT, caseId: first },
+  setConsent: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  saveInsuranceDetails: { roles: PATIENT, caseId: inputCase },
+  createEvidenceDocument: { roles: BOTH, caseId: inputCase, inject: withInput("actor") },
+  createBillVersion: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  saveBillVersionLines: { roles: PATIENT, versionId: (args) => { const v = obj(args[0]).versionId; return typeof v === "string" ? v : undefined; }, inject: withInput("actor") },
+  // ── analyst workbench ──
+  // Patients may trigger the automated checks on their own case (the demo has always allowed this); the actor is always the rules engine.
+  runCaseAudit: { roles: BOTH, caseId: first, inject: (args) => [args[0]] },
+  correctBillLine: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  validateLineQuantity: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  addEvidenceLink: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  createEvidenceRequest: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  resolveEvidenceRequest: { roles: STAFF, inject: withInput("actor") },
+  recordAuditReview: { roles: STAFF, caseId: inputCase, inject: withInput("reviewer") },
+  updateFindingDecision: { roles: STAFF, inject: atIndex(3) },
+  addManualFinding: { roles: STAFF, caseId: first, inject: atIndex(2) },
+  setFindingResponse: { roles: PATIENT, findingId: first },
+  escalateFinding: { roles: STAFF, inject: atIndex(4) },
+  setQualityChecklistItem: { roles: STAFF, caseId: first },
+  completeQualityReview: { roles: STAFF, caseId: first, inject: atIndex(1) },
+  updateCaseStatus: { roles: STAFF, caseId: first },
+  updateCaseRouting: { roles: STAFF, caseId: inputCase },
+  prepareReport: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  // ── reference-data administration ──
+  createRateRule: { roles: STAFF },
+  createPackageRule: { roles: STAFF },
+  reviewRateRule: { roles: STAFF, inject: withInput("actor") },
+  reviewPackageRule: { roles: STAFF, inject: withInput("actor") },
+  updateEvidencePolicy: { roles: STAFF },
+  createReferenceDocument: { roles: STAFF, inject: withInput("actor") },
+  // ── patient resolution ──
+  selectPatientAction: { roles: PATIENT, caseId: first },
+  saveDraftLetter: { roles: PATIENT, caseId: first },
+  approveDraftLetter: { roles: PATIENT, caseId: first },
+  recordExternalSubmission: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  recordExternalResponse: { roles: PATIENT, caseId: first, inject: atIndex(3) },
+  recordCaseOutcome: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  // ── notifications ──
+  markNotificationRead: { roles: BOTH, notificationId: first },
+  markAllNotificationsRead: { roles: BOTH, inject: (_args, user) => [user.id] },
+};

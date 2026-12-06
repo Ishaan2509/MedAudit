@@ -1,0 +1,49 @@
+import cors from "cors";
+import express from "express";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import { env } from "./config/env.js";
+import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { requestIdMiddleware } from "./middleware/request-id.js";
+import { healthRouter } from "./routes/health.routes.js";
+import { apiRouter } from "./routes/api.routes.js";
+import { authenticate } from "./middleware/auth.js";
+import { getServices } from "./container.js";
+
+export const app = express();
+
+app.disable("x-powered-by");
+app.use(requestIdMiddleware);
+app.use(helmet());
+// Same-origin requests (the browser app and the API served from one Vercel project, or via the Next dev proxy) always pass.
+// Any other browser origin must be listed in CORS_ORIGINS. Requests without an Origin header (curl, server-to-server) pass.
+app.use(cors((req, callback) => {
+  const origin = req.headers.origin;
+  const host = (req.headers["x-forwarded-host"] as string | undefined) ?? req.headers.host;
+  let sameOrigin = false;
+  if (origin && host) { try { sameOrigin = new URL(origin).host === host; } catch { sameOrigin = false; } }
+  const allowed = !origin || sameOrigin || env.corsOrigins.includes(origin);
+  callback(null, { credentials: true, origin: allowed ? (origin ?? false) : false });
+}));
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const host = (req.headers["x-forwarded-host"] as string | undefined) ?? req.headers.host;
+  let ok = !origin || env.corsOrigins.includes(origin);
+  if (!ok && origin && host) { try { ok = new URL(origin).host === host; } catch { ok = false; } }
+  if (ok) { next(); return; }
+  res.status(403).json({ error: { code: "ORIGIN_NOT_ALLOWED", message: "This origin is not allowed", requestId: res.locals.requestId } });
+});
+
+app.use(cookieParser());
+app.use(express.json({ limit: "1mb", strict: true }));
+
+app.get("/", (_req, res) => {
+  res.status(200).json({ data: { service: "medaudit-api", apiVersion: "v1" } });
+});
+app.use("/api/v1/health", healthRouter);
+app.use("/api/v1", authenticate(getServices), apiRouter(getServices));
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export default app;

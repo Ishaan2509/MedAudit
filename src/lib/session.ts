@@ -1,0 +1,51 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * Frontend-only demo session. It exists so each area (patient / internal) has one place that knows
+ * who is acting, instead of hard-coded names. It is NOT security: real authentication (OTP, MFA,
+ * server-side authorization) belongs to the backend and must replace this before any real use.
+ */
+export type Session = { role: "patient" | "staff"; name: string; userId: string };
+
+const KEY = "medaudit-session-v1";
+const listeners = new Set<() => void>();
+let memory: Session | null | undefined;
+let lastRaw: string | null = null;
+let lastParsed: Session | null = null;
+
+function readRaw(): string | null {
+  if (memory !== undefined) return memory ? JSON.stringify(memory) : null;
+  try { return typeof window === "undefined" ? null : window.sessionStorage.getItem(KEY); } catch { return null; }
+}
+
+export function getSession(): Session | null {
+  const raw = readRaw();
+  if (raw === lastRaw) return lastParsed;
+  lastRaw = raw;
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    lastParsed = parsed && (parsed.role === "patient" || parsed.role === "staff") && typeof parsed.name === "string" ? parsed : null;
+  } catch { lastParsed = null; }
+  return lastParsed;
+}
+
+export function setSession(session: Session | null) {
+  try {
+    if (session) window.sessionStorage.setItem(KEY, JSON.stringify(session)); else window.sessionStorage.removeItem(KEY);
+    memory = undefined;
+  } catch { memory = session; }
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useSession(): Session | null {
+  return useSyncExternalStore(subscribe, getSession, () => null);
+}
+
+export const DEMO_PATIENT: Session = { role: "patient", name: "Ananya Sharma", userId: "user-ananya" };
+export const DEMO_STAFF: Session = { role: "staff", name: "Dr. K. Mehra", userId: "staff-mehra" };
+export const DEMO_REVIEWER: Session = { role: "staff", name: "R. Iyer", userId: "staff-iyer" };
