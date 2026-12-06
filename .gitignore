@@ -29,3 +29,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+
+# Generated at build time by tools/build-api.mjs
+api/_bundle.cjs
