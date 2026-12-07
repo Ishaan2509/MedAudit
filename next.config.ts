@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
     const target = process.env.API_PROXY_TARGET?.replace(/\/+$/, "");
     return { beforeFiles: target ? [{ source: "/api/v1/:path*", destination: `${target}/api/v1/:path*` }] : [] };
   },
+  // Customer registration is the "create account" mode of the existing sign-in page.
+  async redirects() {
+    return [{ source: "/signup", destination: "/login?mode=signup", permanent: false }];
+  },
   // The Express bundle is loaded at runtime (not imported), so tell output tracing to ship it with the API route.
   outputFileTracingIncludes: {
     "/api/v1/**": ["./api/_bundle.cjs"],
