@@ -14,7 +14,8 @@ export default function LoginPage() {
 
 function LoginForm() {
   const router = useRouter();
-  const nextPath = useSearchParams().get("next");
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next");
   const go = (role: "patient" | "staff", reviewer = false) => {
     setSession(role === "staff" ? (reviewer ? DEMO_REVIEWER : DEMO_STAFF) : DEMO_PATIENT);
     const safe = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") && (role === "staff") === nextPath.startsWith("/admin");
@@ -24,7 +25,7 @@ function LoginForm() {
   const [mobile,setMobile]=useState(API_MODE?"":"98765 43210");
   const [password,setPassword]=useState(API_MODE?"":"demo-password");
   const [name,setName]=useState("");
-  const [creating,setCreating]=useState(false);
+  const [creating,setCreating]=useState(API_MODE&&searchParams.get("mode")==="signup");
   const [busy,setBusy]=useState(false);
   const showDemoLogins=!API_MODE||process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS==="true";
   const landAfterSignIn=() => {

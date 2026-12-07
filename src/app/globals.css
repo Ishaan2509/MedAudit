@@ -20,6 +20,12 @@
   --color-border: var(--soft-grey);
   --font-sans: var(--font-dm-sans);
   --font-serif: var(--font-lora);
+  /* Public marketing site (src/app/(marketing)) */
+  --color-ivory: #f5f4ef;
+  --color-sage-soft: #dce9df;
+  --color-ink: #1f2a27;
+  --color-ink-muted: #56635e;
+  --font-display: var(--font-manrope);
 }
 
 * {
@@ -45,4 +51,29 @@ button, a, input, select, textarea {
   border: 1px solid var(--soft-grey);
   border-radius: 16px;
   box-shadow: 0 8px 30px rgba(22, 77, 64, 0.035);
+}
+
+/* Public marketing site: smooth in-page scrolling, offset for the sticky header, and scroll reveals.
+   Reveals use CSS scroll-driven animations (no JavaScript); browsers without support, and anyone who
+   prefers reduced motion, simply see the content without animation. */
+html:has(.landing-root) {
+  scroll-padding-top: 88px;
+}
+
+@keyframes landing-reveal {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing-root) {
+    scroll-behavior: smooth;
+  }
+  @supports (animation-timeline: view()) {
+    .landing-root .reveal {
+      animation: landing-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
 }

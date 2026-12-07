@@ -1,0 +1,123 @@
+import { CheckCircle2, CircleDashed, FileText, Paperclip, TriangleAlert } from "lucide-react";
+import { Container, DemoLabel, PrimaryButton, SecondaryButton } from "./ui";
+import { ROUTES } from "./site";
+
+export function Hero() {
+  return (
+    <section aria-labelledby="hero-title" className="relative overflow-hidden">
+      {/* Quiet decorative rings behind the preview; purely visual. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-24 h-[560px] w-[560px] rounded-full border border-forest/10" />
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 top-16 h-[380px] w-[380px] rounded-full bg-sage-soft/60 blur-3xl" />
+      <Container className="relative grid items-center gap-14 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:pb-28 lg:pt-20">
+        <div>
+          <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-forest shadow-[0_1px_0_rgba(22,78,64,0.06)] ring-1 ring-forest/10">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal" aria-hidden="true" />
+            Medical bill audit for patients in India
+          </p>
+          <h1 id="hero-title" className="mt-6 text-[2.5rem] font-extrabold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-[3.6rem]">
+            Your medical bill deserves a <span className="text-forest">second look.</span>
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-8 text-ink-muted">
+            Understand hospital charges, identify potential billing discrepancies, and get evidence-backed guidance on what to do next.
+          </p>
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+            <PrimaryButton href={ROUTES.signup}>Review My Medical Bill</PrimaryButton>
+            <SecondaryButton href="/#how-it-works">See How It Works</SecondaryButton>
+          </div>
+          <ul className="mt-10 grid max-w-xl gap-3 text-sm text-ink-muted sm:grid-cols-3">
+            {["Every flag shows its evidence", "Human review for complex cases", "You decide what gets sent"].map((point) => (
+              <li key={point} className="flex items-start gap-2">
+                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-teal" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <HeroPreview />
+      </Container>
+    </section>
+  );
+}
+
+const BILL_LINES = [
+  { item: "Room rent · twin sharing × 3 days", amount: "13,500" },
+  { item: "CBC (complete blood count)", amount: "650" },
+  { item: "CBC (complete blood count)", amount: "650", flag: true },
+  { item: "Inj. Ceftriaxone 1 g × 10", amount: "4,800" },
+  { item: "Surgical consumables kit", amount: "6,200" },
+] as const;
+
+/** Static illustration of a bill being reviewed. All names and figures are invented. */
+function HeroPreview() {
+  return (
+    <figure className="relative mx-auto w-full max-w-[520px] lg:mx-0 lg:justify-self-end" aria-labelledby="hero-preview-caption">
+      <figcaption id="hero-preview-caption" className="sr-only">
+        Demonstration with fictional data: a hospital bill with five line items next to a MedAudit report showing one item verified, one duplicate charge confirmed, one item needing reconciliation and one item needing more evidence.
+      </figcaption>
+      <div className="mb-3 flex justify-end lg:absolute lg:-top-10 lg:right-0 lg:mb-0">
+        <DemoLabel />
+      </div>
+
+      {/* Bill */}
+      <div aria-hidden="true" className="relative rounded-3xl border border-forest/10 bg-white p-5 pb-14 shadow-[0_24px_60px_-28px_rgba(22,78,64,0.35)] sm:mr-16 sm:p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Final hospital bill</p>
+            <p className="mt-1 text-sm font-bold text-ink">Sample Multispeciality Hospital</p>
+            <p className="text-xs text-ink-muted">IP No. 00000 · Patient: A. Example</p>
+          </div>
+          <FileText size={22} className="text-forest/60" />
+        </div>
+        <ul className="mt-5 divide-y divide-dashed divide-forest/10 text-[13px]">
+          {BILL_LINES.map((line, index) => (
+            <li key={index} className={`flex items-center justify-between gap-3 py-2.5 ${"flag" in line ? "-mx-2 rounded-lg bg-[#fdf3e7] px-2" : ""}`}>
+              <span className="text-ink">{line.item}</span>
+              <span className="font-semibold tabular-nums text-ink">₹{line.amount}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex items-center justify-between border-t border-forest/10 pt-3 text-sm">
+          <span className="font-semibold text-ink-muted">Bill total (42 items)</span>
+          <span className="font-bold tabular-nums text-ink">₹1,84,350</span>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-ink-muted">
+          {["Discharge summary", "Lab reports", "Medication chart", "Package estimate"].map((doc) => (
+            <span key={doc} className="inline-flex items-center gap-1 rounded-full bg-ivory px-2.5 py-1">
+              <Paperclip size={11} />
+              {doc}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Report */}
+      <div aria-hidden="true" className="relative -mt-10 ml-6 rounded-3xl border border-forest/15 bg-forest p-5 text-white shadow-[0_30px_70px_-30px_rgba(22,78,64,0.6)] sm:-mt-24 sm:ml-auto sm:w-[78%] sm:p-6">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sage-soft">MedAudit report</p>
+          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-sage-soft">Analyst reviewed</span>
+        </div>
+        <ul className="mt-4 space-y-2.5 text-[13px]">
+          <ReportRow icon={<CheckCircle2 size={15} className="text-[#9fd9bd]" />} label="Room rent matches estimate" status="Verified" />
+          <ReportRow icon={<TriangleAlert size={15} className="text-[#f4c48a]" />} label="CBC billed twice" status="Confirmed" />
+          <ReportRow icon={<CircleDashed size={15} className="text-[#f4c48a]" />} label="10 vials billed, 8 given" status="Potential" />
+          <ReportRow icon={<CircleDashed size={15} className="text-[#c9d8d1]" />} label="Kit vs. package scope" status="Needs evidence" />
+        </ul>
+        <div className="mt-4 rounded-2xl bg-white/10 p-3 text-xs leading-5 text-[#e3eee8]">
+          <span className="font-semibold text-white">Suggested next step:</span> ask the billing desk to explain the second CBC charge.
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+function ReportRow({ icon, label, status }: { icon: React.ReactNode; label: string; status: string }) {
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.06] px-3 py-2">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0">{icon}</span>
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="shrink-0 text-[11px] font-semibold text-sage-soft">{status}</span>
+    </li>
+  );
+}
