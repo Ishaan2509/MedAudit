@@ -12,11 +12,11 @@ await build({
   logLevel: "info",
   // Optional MongoDB driver add-ons that this project never uses. The driver loads them lazily.
   // @mongodb-js/saslprep is deliberately NOT here: the driver requires it at load time, so it must be bundled.
+  // gcp-metadata is NOT here either: the Gemini SDK (bill extraction) loads it through google-auth-library at start-up.
   external: [
     "kerberos",
     "@mongodb-js/zstd",
     "@aws-sdk/credential-providers",
-    "gcp-metadata",
     "snappy",
     "socks",
     "aws4",

@@ -55,7 +55,7 @@ No patient records, files, OTPs, or audit results are accepted or stored by M0.
 
 ## API (v1)
 
-Auth: `POST /auth/register` (patients only), `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Data: `GET /state` (a role-filtered view), `POST /actions/:name` with `{ "args": [...] }` — the registry in `src/lib/actions-meta.ts` says which role may call each action and how case ownership is checked; identity fields (`actor`, `reviewer`, `ownerId`) are always overwritten with the signed-in user. Files: `PUT /documents/:id/file` (raw bytes; PDF/JPG/PNG, signature-checked, ≤ `MAX_UPLOAD_MB`), `GET /documents/:id/file`.
+Auth: `GET /auth/options`, `POST /auth/register` (patients only), `POST /auth/login` (202 `{mfaRequired}` for staff when `STAFF_MFA=true`), `POST /auth/mfa/verify`, `POST /auth/otp/request` and `/auth/otp/verify` (purposes `login`, `register`, `reset`; same reply whether or not the number has an account; staff never get a session from a code), `POST /auth/logout`, `GET /auth/me`, `PUT /auth/me/preferences`. Cases: `POST /cases/:id/caregivers` (owner only), `POST /cases/:id/extract` (staff), `GET /cases/:id/evidence-pack` (ZIP, once the report is published). Staff: `GET /admin/users`, `GET /admin/audit-log/verify`. Data: `GET /state` (a role-filtered view), `POST /actions/:name` with `{ "args": [...] }` — the registry in `src/lib/actions-meta.ts` says which role may call each action and how case ownership is checked; identity fields (`actor`, `reviewer`, `ownerId`) are always overwritten with the signed-in user. Files: `PUT /documents/:id/file` (raw bytes; PDF/JPG/PNG, signature-checked, ≤ `MAX_UPLOAD_MB`), `GET /documents/:id/file`.
 
 ## Smoke checklist against a real MongoDB (not covered in the sandbox)
 

@@ -1,7 +1,8 @@
 import {
-  EMPTY_SNAPSHOT, configureEngine, getSeedSnapshot, getSnapshot, setSnapshot,
+  EMPTY_SNAPSHOT, configureEngine, getSeedSnapshot, getSnapshot, hasCaseAccess, setSnapshot,
   type StoreSnapshot,
 } from "../../../src/lib/engine/store-core.ts";
+import { sealAuditLogs } from "./audit-chain.ts";
 import { localActions, type ActionName } from "../../../src/lib/actions-local.ts";
 import { ACTION_META, type AuthUser } from "../../../src/lib/actions-meta.ts";
 import type { StateStore } from "../store/state-store.ts";
@@ -17,8 +18,8 @@ const MAX_RETRIES = 6;
 
 export class EngineRunner {
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(private readonly store: StateStore, options: { maxUploadBytes: number; seedDemoData: boolean }) {
-    configureEngine({ persistLocal: false, maxUploadBytes: options.maxUploadBytes, emptyServerSnapshot: true });
+  constructor(private readonly store: StateStore, options: { maxUploadBytes: number; seedDemoData: boolean; demoExtraction?: boolean }) {
+    configureEngine({ persistLocal: false, maxUploadBytes: options.maxUploadBytes, emptyServerSnapshot: true, demoExtraction: options.demoExtraction ?? true });
     this.seedDemoData = options.seedDemoData;
   }
   private readonly seedDemoData: boolean;
@@ -51,7 +52,7 @@ export class EngineRunner {
         const doc = next.documents.find((item) => item.id === documentId);
         if (!doc || doc.storageStatus === "stored externally") return;
         doc.storageStatus = "stored externally";
-        if (await this.store.save(next, rev)) return;
+        if (await this.store.save(sealAuditLogs(next), rev)) return;
       }
     });
   }
@@ -60,7 +61,7 @@ export class EngineRunner {
   async ensureInitialised() {
     await this.exclusive(async () => {
       const { rev } = await this.loadInto();
-      if (rev === undefined) await this.store.save(getSnapshot(), undefined);
+      if (rev === undefined) await this.store.save(sealAuditLogs(getSnapshot()), undefined);
     });
   }
 
@@ -68,16 +69,18 @@ export class EngineRunner {
   async resetToSeed() {
     await this.exclusive(async () => {
       const loaded = await this.store.load();
-      await this.store.save(getSeedSnapshot(), loaded?.rev);
+      await this.store.save(sealAuditLogs(getSeedSnapshot()), loaded?.rev);
     });
   }
 
-  runAction(name: string, rawArgs: unknown, user: AuthUser): Promise<ActionOutcome> {
+  /** `internal: true` is only passed by server routes that have done their own checks (never from POST /actions). */
+  runAction(name: string, rawArgs: unknown, user: AuthUser, options: { internal?: boolean } = {}): Promise<ActionOutcome> {
     return this.exclusive(async () => {
       if (!Object.prototype.hasOwnProperty.call(localActions, name)) return fail(404, "Unknown action");
       const action = name as ActionName;
       const meta = ACTION_META[action];
-      if (!meta.roles.includes(user.role)) return fail(403, "Your account is not allowed to perform this action");
+      if (meta.internal && !options.internal) return fail(404, "Unknown action");
+      if (!options.internal && !meta.roles.includes(user.role)) return fail(403, "Your account is not allowed to perform this action");
       if (!Array.isArray(rawArgs) || rawArgs.length > 8) return fail(400, "Action arguments must be an array");
 
       for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -88,7 +91,8 @@ export class EngineRunner {
           const denied = ownershipError(meta, rawArgs, snapshot, user);
           if (denied) return denied;
         }
-        const args = meta.inject ? meta.inject(rawArgs, user) : rawArgs;
+        // Internal calls come from server routes that build the identity fields themselves.
+        const args = meta.inject && !options.internal ? meta.inject(rawArgs, user) : rawArgs;
         let result: unknown;
         try {
           result = (localActions[action] as (...a: unknown[]) => unknown)(...args);
@@ -97,7 +101,7 @@ export class EngineRunner {
         }
         const after = getSnapshot();
         if (after !== snapshot) {
-          const saved = await this.store.save(after, rev);
+          const saved = await this.store.save(sealAuditLogs(after), rev);
           if (!saved) continue; // someone else wrote first — reload and replay
         }
         const body = (result && typeof result === "object" ? result : { ok: true, message: "Done" }) as ActionOutcome["body"];
@@ -110,24 +114,28 @@ export class EngineRunner {
 
 function fail(status: number, message: string): ActionOutcome { return { status, body: { ok: false, message } }; }
 
-/** A patient may only act on cases they own. Unknown cases look exactly like someone else's case (no existence leak). */
+/**
+ * A patient may only act on cases they own, or hold an active caregiver grant for (FR-004); owner-only actions (consent,
+ * caregiver access) exclude caregivers. Unknown cases look exactly like someone else's case (no existence leak).
+ */
 function ownershipError(meta: (typeof ACTION_META)[ActionName], args: unknown[], snapshot: StoreSnapshot, user: AuthUser): ActionOutcome | undefined {
   const denied = fail(404, "Case not found");
+  const allowed = (item: StoreSnapshot["cases"][number] | undefined) => !!item && (meta.ownerOnly ? item.ownerId === user.id : hasCaseAccess(item, user.id));
   const caseId = meta.caseId?.(args);
   if (meta.caseId) {
     const item = snapshot.cases.find((entry) => entry.id === caseId);
-    if (!item || item.ownerId !== user.id) return denied;
+    if (!allowed(item)) return denied;
   }
   const versionId = meta.versionId?.(args);
   if (meta.versionId) {
     const version = snapshot.billVersions.find((entry) => entry.id === versionId);
     const item = version && snapshot.cases.find((entry) => entry.id === version.caseId);
-    if (!item || item.ownerId !== user.id) return denied;
+    if (!allowed(item)) return denied;
   }
   if (meta.findingId) {
     const finding = snapshot.findings.find((entry) => entry.id === meta.findingId?.(args));
     const item = finding && snapshot.cases.find((entry) => entry.id === finding.caseId);
-    if (!item || item.ownerId !== user.id) return denied;
+    if (!allowed(item)) return denied;
   }
   const notificationId = meta.notificationId?.(args);
   if (meta.notificationId) {

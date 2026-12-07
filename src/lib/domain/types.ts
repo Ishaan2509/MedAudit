@@ -25,6 +25,13 @@ export type {
   PackageRule,
   RateRule,
   StoreSnapshot,
+  CaregiverGrant,
+  ClaimTimeline,
+  DeadlineRule,
+  FeedbackItem,
+  PolicyTerm,
+  PolicyTermKey,
+  PolicyTerms,
 } from "../store";
 
 export type { AsyncOperation, OperationStatus, UploadProgress, UploadRequest } from "../api/types";

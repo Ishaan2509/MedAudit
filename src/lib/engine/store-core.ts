@@ -209,6 +209,10 @@ export interface CaseEvent {
   actor: string;
   timestamp: string;
   type: "system" | "patient" | "analyst" | "intake" | "manager";
+  /** Audit-log chain (set by the server when the entry is stored): position, previous entry's hash, this entry's hash. */
+  seq?: number;
+  prevHash?: string;
+  hash?: string;
 }
 
 export interface Finding {
@@ -382,6 +386,94 @@ export interface AuditCase {
   paymentStatus?: string;
   selectedLineIds?: string[];
   billTotalCheck?: { status: "reconciled" | "mismatch" | "provisional" | "unavailable"; declared: number; lineSum: number; difference: number; rationale: string };
+  /** Delegated access granted by the account owner (FR-004). */
+  caregivers?: CaregiverGrant[];
+  /** Insurance policy terms and claim-decision details, each with its source citation (FR-020, FR-022). */
+  policyTerms?: PolicyTerms;
+  /** Dates the user supplies for insurer grievance deadlines and escalation (FR-024, FR-025). */
+  claimTimeline?: ClaimTimeline;
+}
+
+export interface CaregiverGrant {
+  id: string;
+  userId: string;
+  name: string;
+  /** Masked for display, e.g. +91 98••• ••210. */
+  mobileHint?: string;
+  relationship: string;
+  /** Inclusive last day of access, YYYY-MM-DD (India time). */
+  expiresAt: string;
+  attestation: string;
+  grantedAt: string;
+  grantedBy: string;
+  revokedAt?: string;
+  revokedBy?: string;
+}
+
+export interface PolicyTerm { value: string; page?: number; clause?: string }
+export const POLICY_TERM_FIELDS = [
+  ["insurer", "Insurer"], ["product", "Policy / product name"], ["policyPeriod", "Policy period"],
+  ["sumInsured", "Sum insured"], ["insuredMembers", "Insured members"], ["roomRentLimit", "Room-rent limit"],
+  ["copayment", "Co-payment"], ["deductible", "Deductible"], ["waitingPeriods", "Waiting periods"],
+  ["exclusions", "Relevant exclusions"], ["sublimits", "Relevant sub-limits"],
+] as const;
+export type PolicyTermKey = typeof POLICY_TERM_FIELDS[number][0];
+export interface PolicyTerms {
+  terms: Partial<Record<PolicyTermKey, PolicyTerm>>;
+  claimNumber?: string;
+  denial?: { statedReason: string; mappedClause?: string; page?: number; evidenceNeeded?: string };
+  enteredBy: string;
+  enteredAt: string;
+  /** Patient-entered terms are unverified until staff check them against the policy document. */
+  verifiedBy?: string;
+  verifiedAt?: string;
+}
+
+export interface ClaimTimeline {
+  /** Date the insurer's rejection / short-settlement letter was received. */
+  claimDecisionAt?: string;
+  /** Date the written grievance was sent to the insurer's grievance officer. */
+  grievanceSubmittedAt?: string;
+  /** Date the insurer's final reply to the grievance was received (leave empty if none). */
+  insurerReplyAt?: string;
+  /** Whether the user is satisfied with the insurer's reply. */
+  replySatisfactory?: boolean;
+  /** Whether the same matter is pending before a court, consumer commission or arbitrator. */
+  pendingElsewhere?: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface FeedbackItem {
+  id: string;
+  caseId: string;
+  type: "Incorrect extraction" | "False positive" | "Missing evidence" | "Inaccurate guidance" | "Other";
+  message: string;
+  lineId?: string;
+  findingId?: string;
+  reportVersion?: number;
+  submittedBy: string;
+  submittedAt: string;
+  status: "Open" | "Accepted" | "Not accepted";
+  reviewNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+}
+
+/** Admin-maintained, effective-dated milestone and escalation rules (FR-024, FR-025): editable without a code release. */
+export interface DeadlineRule {
+  id: string;
+  key: "insurer-grievance-response" | "ombudsman-window-opens" | "ombudsman-window-closes" | "ombudsman-amount-limit";
+  label: string;
+  description: string;
+  /** Days for date rules; rupees for the amount rule. */
+  value: number;
+  source: string;
+  sourceVersion: string;
+  lastVerified: string;
+  active: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 
 export type ConsentPurpose = "documentProcessing" | "expertReview" | "thirdPartyProcessing";
@@ -414,6 +506,34 @@ export interface StoreSnapshot {
   billVersions: BillVersion[];
   reportSnapshots: AuditReportSnapshot[];
   lineCorrections: LineCorrection[];
+  feedback: FeedbackItem[];
+  deadlineRules: DeadlineRule[];
+}
+
+export const DEFAULT_DEADLINE_RULES: DeadlineRule[] = [
+  { id:"DLR-GRV", key:"insurer-grievance-response", label:"Insurer grievance response target", description:"Insurers should resolve a written grievance within this many days of receiving it.", value:14, source:"IRDAI Master Circular on Protection of Policyholders' Interests, 2024 (5 Sep 2024)", sourceVersion:"2024", lastVerified:"2026-11-20", active:true },
+  { id:"DLR-OMB-OPEN", key:"ombudsman-window-opens", label:"Insurance Ombudsman: no-reply period", description:"An Ombudsman complaint can be considered if the insurer rejected the grievance, the reply is unsatisfactory, or there is no reply within this many days of the insurer receiving it.", value:30, source:"Insurance Ombudsman Rules, 2017 (as amended 18 May 2021), rule 14(3)", sourceVersion:"2021", lastVerified:"2026-11-20", active:true },
+  { id:"DLR-OMB-CLOSE", key:"ombudsman-window-closes", label:"Insurance Ombudsman: time limit", description:"An Ombudsman complaint must be made within this many days of the insurer's reply (or of the no-reply period ending).", value:365, source:"Insurance Ombudsman Rules, 2017 (as amended 18 May 2021), rule 14(3)", sourceVersion:"2021", lastVerified:"2026-11-20", active:true },
+  { id:"DLR-OMB-AMOUNT", key:"ombudsman-amount-limit", label:"Insurance Ombudsman: value limit (₹)", description:"Complaints for amounts above this value are outside the Ombudsman route.", value:5000000, source:"IRDAI Master Circular on Protection of Policyholders' Interests, 2024; Insurance Ombudsman Rules, 2017 (as amended 2021)", sourceVersion:"2024", lastVerified:"2026-11-20", active:true },
+];
+
+/** Fills collections added after a database or browser snapshot was first written, so older saved state keeps working. */
+export function normalizeSnapshot(next: StoreSnapshot): StoreSnapshot {
+  const value = next as Partial<StoreSnapshot>;
+  return {
+    ...next,
+    evidenceLinks: value.evidenceLinks ?? [], evidenceRequests: value.evidenceRequests ?? [], evidencePolicies: value.evidencePolicies ?? [],
+    auditChecks: value.auditChecks ?? [], auditReviews: value.auditReviews ?? [], rateRules: value.rateRules ?? [], packageRules: value.packageRules ?? [],
+    billVersions: value.billVersions ?? [], reportSnapshots: value.reportSnapshots ?? [], lineCorrections: value.lineCorrections ?? [],
+    feedback: value.feedback ?? [],
+    deadlineRules: value.deadlineRules?.length ? value.deadlineRules : structuredClone(DEFAULT_DEADLINE_RULES),
+  };
+}
+
+/** True when the user owns the case or holds an unexpired, unrevoked caregiver grant for it (FR-004). */
+export function hasCaseAccess(item: Pick<AuditCase, "ownerId" | "caregivers">, userId: string, today = todayIST()) {
+  if (item.ownerId === userId) return true;
+  return (item.caregivers ?? []).some((grant) => grant.userId === userId && !grant.revokedAt && grant.expiresAt >= today);
 }
 
 export const formatINR = (value: number) =>
@@ -561,6 +681,8 @@ const seedSnapshot: StoreSnapshot = {
   billVersions: seedBillVersions,
   reportSnapshots: [],
   lineCorrections: [],
+  feedback: [],
+  deadlineRules: structuredClone(DEFAULT_DEADLINE_RULES),
 };
 let snapshot: StoreSnapshot = structuredClone(seedSnapshot);
 
@@ -586,24 +708,29 @@ export const EMPTY_SNAPSHOT: StoreSnapshot = {
   cases: [], documents: [], findings: [], lineItems: [], notifications: [], auditLogs: [],
   evidenceLinks: [], evidenceRequests: [], evidencePolicies: [], auditChecks: [], auditReviews: [],
   rateRules: [], packageRules: [], billVersions: [], reportSnapshots: [], lineCorrections: [],
+  feedback: [], deadlineRules: [],
 };
 /** Fresh copy of the demo seed data (used to seed a new database and by the demo reset). */
 export function getSeedSnapshot(): StoreSnapshot { return structuredClone(seedSnapshot); }
 
 let persistLocal = true;
+let demoExtraction = true;
+/** False when real (AI or manual) extraction replaces the synthetic demo rows. */
+export function demoExtractionEnabled() { return demoExtraction; }
 let serverSnapshot: StoreSnapshot = seedSnapshot;
 /**
  * Engine configuration. The browser demo keeps its data in localStorage; the API-backed app and the Express server
  * must not (PHI must never be stored in the browser), so they call configureEngine({persistLocal:false}).
  */
-export function configureEngine(options: { persistLocal?: boolean; maxUploadBytes?: number; emptyServerSnapshot?: boolean }) {
+export function configureEngine(options: { persistLocal?: boolean; maxUploadBytes?: number; emptyServerSnapshot?: boolean; demoExtraction?: boolean }) {
   if (options.persistLocal !== undefined) persistLocal = options.persistLocal;
+  if (options.demoExtraction !== undefined) demoExtraction = options.demoExtraction;
   if (options.maxUploadBytes !== undefined && Number.isFinite(options.maxUploadBytes) && options.maxUploadBytes > 0) maxUploadBytes = options.maxUploadBytes;
   if (options.emptyServerSnapshot) serverSnapshot = EMPTY_SNAPSHOT;
 }
 /** Replace the whole state (server: load from the database; browser API mode: apply the server's view). */
 export function setSnapshot(next: StoreSnapshot) {
-  snapshot = next;
+  snapshot = normalizeSnapshot(next);
   hydrated = true;
   emit();
 }
@@ -628,6 +755,8 @@ export function hydrateStore() {
           billVersions: saved.billVersions ?? [],
           reportSnapshots: saved.reportSnapshots ?? [],
           lineCorrections: saved.lineCorrections ?? [],
+          feedback: saved.feedback ?? [],
+          deadlineRules: saved.deadlineRules?.length ? saved.deadlineRules : structuredClone(DEFAULT_DEADLINE_RULES),
         };
       }
     }
@@ -670,6 +799,8 @@ export function resetMockState() {
     billVersions: structuredClone(seedBillVersions),
     reportSnapshots: [],
     lineCorrections: [],
+    feedback: [],
+    deadlineRules: structuredClone(DEFAULT_DEADLINE_RULES),
   };
   if (typeof window !== "undefined") {
     try { window.localStorage.removeItem(STORAGE_KEY); window.localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* storage unavailable */ }

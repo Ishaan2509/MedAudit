@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/lib/session";
 import { endSession } from "@/lib/remote";
-import { LayoutDashboard, BriefcaseMedical, Database, Users, ScrollText, Menu, X, ClipboardCheck, AlertTriangle, UserCheck } from "lucide-react";
+import { LayoutDashboard, BriefcaseMedical, Database, Users, ScrollText, Menu, X, ClipboardCheck, AlertTriangle, UserCheck, MessageSquareWarning } from "lucide-react";
 import { useState } from "react";
 
 const nav=[
@@ -12,6 +12,7 @@ const nav=[
 ["/admin/cases","Case management",BriefcaseMedical],
 ["/admin/my-assignments","My assignments",UserCheck],
 ["/admin/escalations","Escalations",AlertTriangle],
+["/admin/feedback","Feedback",MessageSquareWarning],
 ["/admin/reference-data","Reference data",Database],
 ["/admin/users","Users",Users],
 ["/admin/audit-logs","Audit logs",ScrollText]

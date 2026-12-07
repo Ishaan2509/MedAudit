@@ -38,12 +38,84 @@ export async function refreshRemoteState() {
   return reply.status === 200;
 }
 
-export async function signIn(mobile: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  const reply = await request<{ user: ApiUser }>("/auth/login", { method: "POST", body: JSON.stringify({ mobile, password }) });
-  if (reply.status !== 200 || !reply.data) return { ok: false, message: reply.message ?? "Sign-in failed" };
+export type SignInResult = { ok: true } | { ok: false; message: string } | { ok: false; mfaRequired: true; mobileHint: string; message: string; devCode?: string };
+
+export async function signIn(mobile: string, password: string): Promise<SignInResult> {
+  const reply = await request<{ user?: ApiUser; mfaRequired?: boolean; mobileHint?: string; devCode?: string }>("/auth/login", { method: "POST", body: JSON.stringify({ mobile, password }) });
+  // Staff with MFA on: the password was right, and a code was sent to the account's number.
+  if (reply.status === 202 && reply.data?.mfaRequired) return { ok: false, mfaRequired: true, mobileHint: reply.data.mobileHint ?? "", devCode: reply.data.devCode, message: "Enter the code sent to your mobile" };
+  if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed" };
   setSession(toSession(reply.data.user));
   await refreshRemoteState();
   return { ok: true };
+}
+
+export async function verifyMfa(code: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const reply = await request<{ user: ApiUser }>("/auth/mfa/verify", { method: "POST", body: JSON.stringify({ code }) });
+  if (reply.status !== 200 || !reply.data) return { ok: false, message: reply.message ?? "The code was not accepted" };
+  setSession(toSession(reply.data.user));
+  await refreshRemoteState();
+  return { ok: true };
+}
+
+export interface AuthOptions { otp: boolean; staffMfa: boolean; extractionMode: "demo" | "ai" | "manual" }
+export async function getAuthOptions(): Promise<AuthOptions> {
+  const reply = await request<AuthOptions>("/auth/options");
+  return reply.data ?? { otp: false, staffMfa: false, extractionMode: "demo" };
+}
+
+export type OtpPurpose = "login" | "register" | "reset";
+/** Asks the server to text a one-time code. The reply is the same whether or not an account exists. */
+export async function requestOtp(mobile: string, purpose: OtpPurpose): Promise<{ ok: true; devCode?: string } | { ok: false; message: string }> {
+  const reply = await request<{ sent: boolean; devCode?: string }>("/auth/otp/request", { method: "POST", body: JSON.stringify({ mobile, purpose }) });
+  return reply.status === 200 ? { ok: true, devCode: reply.data?.devCode } : { ok: false, message: reply.message ?? "Could not send the code" };
+}
+
+export async function verifyOtp(input: { mobile: string; purpose: OtpPurpose; code: string; name?: string; password?: string }): Promise<{ ok: true; reset?: boolean } | { ok: false; message: string }> {
+  const reply = await request<{ user?: ApiUser; reset?: boolean }>("/auth/otp/verify", { method: "POST", body: JSON.stringify(input) });
+  if (reply.status !== 200 && reply.status !== 201) return { ok: false, message: reply.message ?? "The code was not accepted" };
+  if (reply.data?.reset) return { ok: true, reset: true };
+  if (!reply.data?.user) return { ok: false, message: "The code was not accepted" };
+  setSession(toSession(reply.data.user));
+  await refreshRemoteState();
+  return { ok: true };
+}
+
+export interface Preferences { language: "English" | "Hindi"; sms: boolean; email: boolean; whatsapp: boolean }
+export async function getPreferences(): Promise<Preferences | undefined> {
+  const reply = await request<{ preferences: Preferences }>("/auth/me");
+  return reply.data?.preferences;
+}
+export async function savePreferences(preferences: Preferences): Promise<boolean> {
+  const reply = await request("/auth/me/preferences", { method: "PUT", body: JSON.stringify(preferences) });
+  return reply.status === 200;
+}
+
+/** Shares one case with another MedAudit account (PRD FR-004). The server looks the account up by mobile number. */
+export async function grantCaregiverRemote(caseId: string, input: { mobile: string; relationship: string; expiresAt: string; attestation: boolean }): Promise<ActionResult> {
+  const reply = await request<{ result: ActionResult; snapshot: StoreSnapshot }>(`/cases/${encodeURIComponent(caseId)}/caregivers`, { method: "POST", body: JSON.stringify(input) });
+  if (reply.data?.snapshot) setSnapshot(reply.data.snapshot);
+  return reply.data?.result ?? { ok: false, message: reply.message ?? "Could not share the case" };
+}
+
+export async function runExtractionRemote(caseId: string): Promise<ActionResult> {
+  const reply = await request<{ result: ActionResult; snapshot: StoreSnapshot }>(`/cases/${encodeURIComponent(caseId)}/extract`, { method: "POST" });
+  if (reply.data?.snapshot) setSnapshot(reply.data.snapshot);
+  return reply.data?.result ?? { ok: false, message: reply.message ?? "Extraction could not run" };
+}
+
+export function evidencePackUrl(caseId: string) { return `${BASE}/cases/${encodeURIComponent(caseId)}/evidence-pack`; }
+
+export interface AccountSummary { id: string; name: string; role: "patient" | "staff"; mobileHint: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number }
+export async function listAccounts(): Promise<AccountSummary[] | undefined> {
+  const reply = await request<{ users: AccountSummary[] }>("/admin/users", { cache: "no-store" });
+  return reply.data?.users;
+}
+
+export interface AuditChainReport { ok: boolean; entries: number; sealed: number; headHash?: string; brokenAt?: { seq?: number; id: string; reason: string } }
+export async function verifyAuditChain(): Promise<AuditChainReport | undefined> {
+  const reply = await request<AuditChainReport>("/admin/audit-log/verify", { cache: "no-store" });
+  return reply.data;
 }
 
 export async function register(name: string, mobile: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {

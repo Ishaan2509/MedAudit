@@ -3,12 +3,12 @@ import { useState } from "react";
 import { API_MODE, documentFileUrl } from "@/lib/remote";
 import { Download, Eye, Upload, Search } from "lucide-react";
 import Link from "next/link";
-import { useDocuments, useCases, useSession } from "@/lib/services";
+import { hasCaseAccess, useDocuments, useCases, useSession } from "@/lib/services";
 
 export default function DocumentsPage() {
   const allDocuments=useDocuments();
   const session=useSession();
-  const caseIds=new Set(useCases().filter((item)=>item.ownerId===(session?.userId??"user-ananya")).map((item)=>item.id));
+  const caseIds=new Set(useCases().filter((item)=>hasCaseAccess(item,session?.userId??"user-ananya")).map((item)=>item.id));
   const documents=allDocuments.filter((document)=>caseIds.has(document.caseId));
   const [query,setQuery]=useState("");
   const filtered=documents.filter(d=>`${d.name} ${d.type} ${d.caseId}`.toLowerCase().includes(query.toLowerCase()));

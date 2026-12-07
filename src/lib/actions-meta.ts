@@ -18,6 +18,10 @@ export interface ActionMeta {
   notificationId?: (args: Args) => string | undefined;
   /** For actions keyed by a finding id (ownership is resolved through the finding's case). */
   findingId?: (args: Args) => string | undefined;
+  /** Only the account owner may call it; caregivers with delegated access may not (consent and access management). */
+  ownerOnly?: boolean;
+  /** Not callable through POST /actions; the server runs it itself after its own checks (e.g. resolving a user by mobile). */
+  internal?: boolean;
   /** Overwrite identity-bearing arguments with the authenticated user, so a client cannot act as someone else. */
   inject?: (args: Args, user: AuthUser) => Args;
 }
@@ -39,7 +43,7 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   confirmLine: { roles: PATIENT, caseId: first },
   markLineUnknown: { roles: PATIENT, caseId: first },
   confirmExtraction: { roles: PATIENT, caseId: first },
-  setConsent: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  setConsent: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
   saveInsuranceDetails: { roles: PATIENT, caseId: inputCase },
   createEvidenceDocument: { roles: BOTH, caseId: inputCase, inject: withInput("actor") },
   createBillVersion: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
@@ -79,4 +83,15 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   // ── notifications ──
   markNotificationRead: { roles: BOTH, notificationId: first },
   markAllNotificationsRead: { roles: BOTH, inject: (_args, user) => [user.id] },
+  // ── MVP additions ──
+  grantCaregiverAccess: { roles: PATIENT, caseId: inputCase, ownerOnly: true, internal: true, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, actorId: user.id }] },
+  revokeCaregiverAccess: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  submitFeedback: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  reviewFeedback: { roles: STAFF, inject: withInput("actor") },
+  savePolicyTerms: { roles: BOTH, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, role: user.role }] },
+  saveClaimTimeline: { roles: BOTH, caseId: inputCase, inject: withInput("actor") },
+  updateDeadlineRule: { roles: STAFF, inject: withInput("actor") },
+  // Analysts may type lines from the bill; only the server's own extraction service may record "ai" rows.
+  applyExtraction: { roles: STAFF, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, source: "analyst", model: undefined }] },
+  recordAccessEvent: { roles: STAFF, internal: true },
 };

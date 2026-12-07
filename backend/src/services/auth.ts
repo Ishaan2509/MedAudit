@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import type { AuthUser, Role } from "../../../src/lib/actions-meta.ts";
-import type { UserRecord, UserStore } from "../store/user-store.js";
+import type { UserPreferences, UserRecord, UserStore } from "../store/user-store.js";
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -14,6 +14,7 @@ export class AuthError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
+export const maskMobile = (mobile: string) => mobile.length >= 13 ? `${mobile.slice(0, 3)} ${mobile.slice(3, 5)}••• ••${mobile.slice(-3)}` : "••••";
 export const normaliseMobile = (raw: string) => raw.replace(/[^\d+]/g, "").replace(/^(\+?91)?(\d{10})$/, "+91$2");
 const publicUser = (u: UserRecord): AuthUser => ({ id: u.id, name: u.name, role: u.role });
 
@@ -46,6 +47,60 @@ export class AuthService {
     return { user: publicUser(user), token: this.sign(user) };
   }
 
+  /** Creates a patient account after the mobile number was verified by SMS code (no password yet). */
+  async registerVerified(input: { name: string; mobile: string }): Promise<{ user: AuthUser; token: string }> {
+    const mobile = normaliseMobile(input.mobile);
+    if (!/^\+91\d{10}$/.test(mobile)) throw new AuthError(400, "Enter a valid 10-digit Indian mobile number");
+    if (input.name.trim().length < 2) throw new AuthError(400, "Enter your full name");
+    const record: UserRecord = { id: `user-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "patient", mobile, passwordHash: await bcrypt.hash(randomUUID(), 10), passwordSet: false, failedAttempts: 0, createdAt: Date.now() };
+    if (!(await this.users.create(record))) throw new AuthError(409, "An account with this mobile number already exists. Sign in instead.");
+    return { user: publicUser(record), token: this.sign(record) };
+  }
+
+  /** Signs in a user whose mobile number was just verified by SMS code. */
+  async loginVerified(mobileRaw: string): Promise<{ user: AuthUser; token: string }> {
+    const user = await this.users.findByMobile(normaliseMobile(mobileRaw));
+    if (!user) throw new AuthError(401, "The code is incorrect or has expired");
+    if (user.failedAttempts || user.lockedUntil) await this.users.update(user.id, { failedAttempts: 0, lockedUntil: undefined });
+    return { user: publicUser(user), token: this.sign(user) };
+  }
+
+  async resetPassword(mobileRaw: string, password: string) {
+    const user = await this.users.findByMobile(normaliseMobile(mobileRaw));
+    if (!user) throw new AuthError(401, "The code is incorrect or has expired");
+    const min = user.role === "staff" ? 12 : 8;
+    if (password.length < min) throw new AuthError(400, `Password must be at least ${min} characters`);
+    await this.users.update(user.id, { passwordHash: await bcrypt.hash(password, 10), passwordSet: true, failedAttempts: 0, lockedUntil: undefined });
+  }
+
+  async exists(mobileRaw: string) { return !!(await this.users.findByMobile(normaliseMobile(mobileRaw))); }
+  async findUserByMobile(mobileRaw: string) { return this.users.findByMobile(normaliseMobile(mobileRaw)); }
+
+  /** Short-lived token proving the password step passed; only an SMS code can turn it into a session (staff MFA). */
+  signMfaChallenge(user: AuthUser) { return jwt.sign({ sub: user.id, mfa: true }, this.secret, { expiresIn: 10 * 60, algorithm: "HS256" }); }
+  async verifyMfaChallenge(token: string | undefined): Promise<UserRecord | undefined> {
+    if (!token) return undefined;
+    try {
+      const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
+      if (typeof payload !== "object" || payload.mfa !== true || typeof payload.sub !== "string") return undefined;
+      return await this.users.findById(payload.sub);
+    } catch { return undefined; }
+  }
+  sessionFor(user: UserRecord) { return { user: publicUser(user), token: this.sign(user) }; }
+
+  async getPreferences(userId: string): Promise<UserPreferences> {
+    const user = await this.users.findById(userId);
+    return { language: "English", sms: true, email: true, whatsapp: false, ...(user?.preferences ?? {}) };
+  }
+  async setPreferences(userId: string, preferences: UserPreferences) { await this.users.update(userId, { preferences }); }
+
+  async listUsers() {
+    return (await this.users.list()).map((user) => ({
+      id: user.id, name: user.name, role: user.role, mobileHint: maskMobile(user.mobile), createdAt: user.createdAt,
+      locked: !!user.lockedUntil && user.lockedUntil > Date.now(),
+    }));
+  }
+
   sign(user: UserRecord) {
     return jwt.sign({ sub: user.id }, this.secret, { expiresIn: TOKEN_TTL_SECONDS, algorithm: "HS256" });
   }
@@ -56,7 +111,8 @@ export class AuthService {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
-      const id = typeof payload === "object" && typeof payload.sub === "string" ? payload.sub : undefined;
+      // An MFA challenge token proves only the password step; it must never work as a session.
+      const id = typeof payload === "object" && typeof payload.sub === "string" && !payload.mfa ? payload.sub : undefined;
       const user = id ? await this.users.findById(id) : undefined;
       return user ? publicUser(user) : undefined;
     } catch { return undefined; }

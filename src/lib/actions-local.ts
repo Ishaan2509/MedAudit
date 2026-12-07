@@ -5,6 +5,7 @@
 // Keeping one implementation guarantees the API enforces exactly the rules the demo has always enforced.
 import * as S from "./engine/store-core.ts";
 import * as F from "./mock.ts";
+import * as X from "./engine/extensions.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -53,6 +54,16 @@ export const localActions = {
   // notifications
   markNotificationRead: S.markNotificationRead,
   markAllNotificationsRead: S.markAllNotificationsRead,
+  // MVP additions (caregivers, feedback, policy terms, claim dates, deadline rules, extraction, access log)
+  grantCaregiverAccess: X.grantCaregiverAccess,
+  revokeCaregiverAccess: X.revokeCaregiverAccess,
+  submitFeedback: X.submitFeedback,
+  reviewFeedback: X.reviewFeedback,
+  savePolicyTerms: X.savePolicyTerms,
+  saveClaimTimeline: X.saveClaimTimeline,
+  updateDeadlineRule: X.updateDeadlineRule,
+  applyExtraction: X.applyExtraction,
+  recordAccessEvent: X.recordAccessEvent,
 } as const;
 
 export type LocalActions = typeof localActions;

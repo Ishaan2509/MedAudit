@@ -6,7 +6,26 @@ This repository contains the MedAudit MVP: the Next.js app (patient + internal s
 
 The patient and internal interfaces exercise case intake, mock extraction confirmation, evidence review, analyst decisions, quality review, report approval, patient next actions, and draft-letter approval. The audit rules engine is deliberately conservative and has automated tests around evidence linkage, arithmetic checks, duplicate candidates, documentation gaps, medicine-event reconciliation, reference applicability and bill versions.
 
-**Important boundary:** accepting a case generates clearly labelled synthetic bill lines based on the declared bill total. Those rows are fixtures for exercising the workflow, not evidence read from the uploaded bill, and the audit results on them are not real findings. Automated extraction (Gemini) is not wired in yet.
+**Important boundary:** with `EXTRACTION_MODE=demo` (the default) accepting a case generates clearly labelled synthetic bill lines based on the declared bill total. Those rows are fixtures for exercising the workflow, not evidence read from the uploaded bill. Set `EXTRACTION_MODE=ai` (Gemini reads the itemized bill) or `EXTRACTION_MODE=manual` (an analyst types the lines on the intake page) for real cases; either way the patient confirms every line before any check runs.
+
+### PRD MVP features added (Dec 2026)
+
+| Feature | PRD | Needs configuration |
+|---|---|---|
+| Sign-in / sign-up / password reset by SMS code; staff second step (MFA) | FR-001, NFR-01 | `SMS_PROVIDER=twilio` + `TWILIO_*`; `STAFF_MFA=true` |
+| Caregiver access to one case, with relationship, attestation and expiry | FR-004 | — |
+| Automated bill-line extraction (Gemini) or analyst entry, source page kept | FR-007 | `EXTRACTION_MODE=ai`, `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| Downloadable report and evidence pack (ZIP with checksums) | FR-018 | — |
+| Policy terms with page/clause, claim decision reason | FR-020, FR-022 | — |
+| Insurer grievance letter | FR-023 | — |
+| Complaint route and deadlines (insurer → Bima Bharosa → Ombudsman), admin-editable rules with sources | FR-024, FR-025 | Check each rule's value against its source |
+| Account-level language and notification preferences | FR-035, FR-036 | Messages are sent only once providers are connected |
+| Document view/download and evidence-pack access log | FR-037 | — |
+| Expire approved rate/package rules | FR-038 | — |
+| Tamper-evident (hash-chained) audit log, integrity check, CSV export | FR-039 | — |
+| Patient feedback with staff response queue | FR-040 | — |
+| Uploaded files encrypted at rest (AES-256-GCM) | §10 | `FILE_ENCRYPTION_KEY` (64 hex chars) |
+| Real account list for staff (masked numbers) | — | — |
 
 ## Two modes
 
@@ -57,18 +76,19 @@ The Next.js app and the API deploy together: `api/index.ts` is the Express funct
    - `STORE=mongo`, `MONGODB_URI=<your Atlas URI>`
    - `JWT_SECRET=<openssl rand -hex 32>`
    - `MAX_UPLOAD_MB=4` (Vercel request bodies are limited to ~4.5 MB)
+   - recommended: `FILE_ENCRYPTION_KEY=<openssl rand -hex 32>` (keep a safe copy: files cannot be read without it)
+   - optional: `EXTRACTION_MODE=ai|manual`, `GEMINI_API_KEY`, `GEMINI_MODEL`; `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`; `STAFF_MFA=true` (needs SMS)
    - optional for a demo site: `SEED_DEMO_DATA=true` and `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true` (**never** with real patient data)
 4. Deploy. Then create your first staff account by running the `--staff` seed command above locally with `MONGODB_URI` pointing at the same Atlas database.
 5. Check `https://<your-app>.vercel.app/api/v1/health/live` and `/api/v1/health`.
 
 ## Known MVP limits (please read)
 
-- **Extraction is simulated.** Real OCR/LLM extraction (Gemini) is not connected; case lines are synthetic fixtures labelled as such.
-- **Sign-in is mobile + password.** The PRD’s OTP/MFA is not implemented. Accounts lock for 15 minutes after 5 failures; there is no password reset yet.
+- **Extraction is simulated unless configured.** `EXTRACTION_MODE=ai` needs a Gemini key and model; `manual` needs an analyst to type the lines.
+- **SMS codes and staff MFA need an SMS provider.** Without one, sign-in is mobile + password (accounts lock for 15 minutes after 5 failures). Indian SMS delivery also needs DLT registration of the sender and template.
 - **State is one MongoDB document** with optimistic concurrency (fine for an MVP; split per-collection before heavy multi-analyst use). Uploaded files are stored in MongoDB (4 MB cap), not object storage.
-- **No malware scanning, encryption-at-rest beyond what Atlas provides, or audit-log export** — required before real PHI per PRD §10.
+- **No malware scanning** of uploads (signature checks only). Email/WhatsApp notifications and the Hindi interface are not built.
 - The Mongo store and the Vercel deployment could not be exercised in the build sandbox (no MongoDB/Vercel there); everything else is covered by the automated tests, which run the same code on an in-memory store. Run the smoke checklist in `backend/README.md` once against your Atlas database.
-- Admin pages for users and audit logs are still static mock tables.
 
 ## Demo-only frontend setup (no backend)
 

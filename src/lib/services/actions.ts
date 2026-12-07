@@ -1,4 +1,6 @@
 import { act } from "../actions";
+import { localActions } from "../actions-local";
+import { API_MODE, grantCaregiverRemote } from "../remote";
 // Async facade over every state-changing workflow action (see src/lib/actions.ts).
 export const addEvidenceLink = act.addEvidenceLink;
 export const addManualFinding = act.addManualFinding;
@@ -42,3 +44,24 @@ export const updateEvidencePolicy = act.updateEvidencePolicy;
 export const updateFindingDecision = act.updateFindingDecision;
 export const validateLineQuantity = act.validateLineQuantity;
 export const setCaseStatus = act.updateCaseStatus;
+export const revokeCaregiverAccess = act.revokeCaregiverAccess;
+export const submitFeedback = act.submitFeedback;
+export const reviewFeedback = act.reviewFeedback;
+export const savePolicyTerms = act.savePolicyTerms;
+export const saveClaimTimeline = act.saveClaimTimeline;
+export const updateDeadlineRule = act.updateDeadlineRule;
+export const applyExtraction = act.applyExtraction;
+
+/**
+ * Shares one case with another person's MedAudit account (PRD FR-004). In API mode the server finds the account by
+ * mobile number and records the grant; in the browser demo there are no other accounts, so a demo caregiver is recorded.
+ */
+export async function grantCaregiver(input: { caseId: string; mobile: string; relationship: string; expiresAt: string; attestation: boolean; actor: string; actorId: string }) {
+  const digits = input.mobile.replace(/\D/g, "").slice(-10);
+  if (!/^[6-9]\d{9}$/.test(digits)) return { ok: false, message: "Enter a valid 10-digit Indian mobile number" };
+  if (API_MODE) return grantCaregiverRemote(input.caseId, { mobile: digits, relationship: input.relationship, expiresAt: input.expiresAt, attestation: input.attestation });
+  return localActions.grantCaregiverAccess({
+    caseId: input.caseId, caregiverId: `user-${digits}`, caregiverName: "Demo caregiver", mobileHint: `+91 ${digits.slice(0, 2)}••• ••${digits.slice(-3)}`,
+    relationship: input.relationship, expiresAt: input.expiresAt, attestation: input.attestation, actor: input.actor, actorId: input.actorId,
+  });
+}

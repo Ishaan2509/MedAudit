@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, AlertCircle, FileCheck2, FolderClock, Plus, IndianRupee } from "lucide-react";
-import { useCases, useFindings, formatINR, compareTimestampsDesc, useSession } from "@/lib/services";
+import { hasCaseAccess, useCases, useFindings, formatINR, compareTimestampsDesc, useSession } from "@/lib/services";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export default function DashboardPage() {
@@ -21,7 +21,7 @@ export default function DashboardPage() {
   }, []);
   const session = useSession();
   const allCases = useCases();
-  const cases = allCases.filter((item)=>item.ownerId===(session?.userId ?? "user-ananya"));
+  const cases = allCases.filter((item)=>hasCaseAccess(item,session?.userId ?? "user-ananya"));
   const findings = useFindings();
   const activeCases = cases.filter((item)=>!["Resolved","Closed — No Action"].includes(item.status));
   const actionCases = cases.filter((item)=>["Needs User Confirmation","Under Automated Review","More Information Required","Report Ready","Action Selected"].includes(item.status));

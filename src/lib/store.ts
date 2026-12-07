@@ -23,3 +23,5 @@ export function usePackageRules() { return useStore().packageRules; }
 export function useBillVersions(caseId?:string) { const store=useStore(); return useMemo(()=>store.billVersions.filter((version)=>!caseId||version.caseId===caseId),[store.billVersions,caseId]); }
 export function useReportSnapshots(caseId?:string) { const store=useStore(); return useMemo(()=>store.reportSnapshots.filter((report)=>!caseId||report.caseId===caseId),[store.reportSnapshots,caseId]); }
 export function useLineCorrections(caseId?:string,lineId?:string) { const store=useStore(); return useMemo(()=>store.lineCorrections.filter((correction)=>(!caseId||correction.caseId===caseId)&&(!lineId||correction.lineId===lineId)),[store.lineCorrections,caseId,lineId]); }
+export function useFeedback(caseId?:string) { const store=useStore(); return useMemo(()=>(store.feedback??[]).filter((item)=>!caseId||item.caseId===caseId),[store.feedback,caseId]); }
+export function useDeadlineRules() { return useStore().deadlineRules ?? []; }

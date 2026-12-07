@@ -16,6 +16,17 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
+  /** How bill lines are produced after intake: "demo" (synthetic rows, original behaviour), "ai" (Gemini reads the uploaded bill), "manual" (analysts type them). */
+  EXTRACTION_MODE: z.enum(["demo", "ai", "manual"]).default("demo"),
+  /** SMS one-time codes: "none" (disabled), "console" (development only: code is logged and returned to the caller), "twilio". */
+  SMS_PROVIDER: z.enum(["none", "console", "twilio"]).default("none"),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM: z.string().optional(),
+  /** Require an SMS code after the password for staff sign-in (needs an SMS provider). */
+  STAFF_MFA: z.enum(["true", "false"]).default("false"),
+  /** 32-byte key (64 hex characters or base64) that encrypts stored document files with AES-256-GCM. */
+  FILE_ENCRYPTION_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -32,6 +43,22 @@ if (parsed.data.NODE_ENV === "production" && parsed.data.STORE === "memory") {
   throw new Error("Invalid backend environment: STORE=memory cannot be used in production");
 }
 
+if (parsed.data.NODE_ENV === "production" && parsed.data.SMS_PROVIDER === "console") {
+  throw new Error("Invalid backend environment: SMS_PROVIDER=console prints codes and cannot be used in production");
+}
+if (parsed.data.SMS_PROVIDER === "twilio" && (!parsed.data.TWILIO_ACCOUNT_SID || !parsed.data.TWILIO_AUTH_TOKEN || !parsed.data.TWILIO_FROM)) {
+  throw new Error("Invalid backend environment: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM are required when SMS_PROVIDER=twilio");
+}
+if (parsed.data.EXTRACTION_MODE === "ai" && (!parsed.data.GEMINI_API_KEY || !parsed.data.GEMINI_MODEL)) {
+  throw new Error("Invalid backend environment: GEMINI_API_KEY and GEMINI_MODEL are required when EXTRACTION_MODE=ai");
+}
+function parseKey(raw: string | undefined) {
+  if (!raw) return undefined;
+  const key = /^[0-9a-f]{64}$/i.test(raw.trim()) ? Buffer.from(raw.trim(), "hex") : Buffer.from(raw.trim(), "base64");
+  if (key.length !== 32) throw new Error("Invalid backend environment: FILE_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64)");
+  return key;
+}
+
 export const env = {
   ...parsed.data,
   jwtSecret: parsed.data.JWT_SECRET ?? "dev-only-secret-change-me-dev-only-secret",
@@ -39,4 +66,7 @@ export const env = {
   seedDemoData: parsed.data.SEED_DEMO_DATA === "true",
   cookieSecure: parsed.data.COOKIE_SECURE ? parsed.data.COOKIE_SECURE === "true" : parsed.data.NODE_ENV === "production",
   corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
+  fileEncryptionKey: parseKey(parsed.data.FILE_ENCRYPTION_KEY),
+  smsEnabled: parsed.data.SMS_PROVIDER !== "none",
+  staffMfa: parsed.data.STAFF_MFA === "true" && parsed.data.SMS_PROVIDER !== "none",
 };

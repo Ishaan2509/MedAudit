@@ -14,6 +14,9 @@ import {
 } from "@/lib/services";
 import type { AuditOutcome, EvidenceLink } from "@/lib/services";
 import { NextStepPanel } from "@/components/NextStep";
+import { ExtractionPanel } from "@/components/ExtractionPanel";
+import { ClaimPanel } from "@/components/CaseExtras";
+import { INSURED_CASE_TYPES, useSession as useStaffSession } from "@/lib/services";
 import type { GuidanceCta } from "@/lib/guidance";
 
 const outcomes:AuditOutcome[] = ["Verified legitimate","Confirmed discrepancy","Potential discrepancy","Insufficient evidence"];
@@ -114,5 +117,13 @@ export default function AnalystWorkbench() {
         {panel==="Activity"?<div className="mt-4 space-y-4 text-sm">{c.events.map((event)=><p key={event.id}><b>{event.title}</b><br/><span className="text-xs text-[#718079]">{event.actor} · {event.timestamp}</span><br/><span className="text-xs text-[#65756f]">{event.detail}</span></p>)}</div>:null}
       </section>
     </div>
+    <ExtractionPanel item={c}/>
+    {INSURED_CASE_TYPES.includes(c.caseType)?<details className="mt-6"><summary className="cursor-pointer text-sm font-semibold text-[#164d40]">Policy terms, claim dates and complaint route{c.policyTerms?(c.policyTerms.verifiedBy?" · checked":" · patient-entered, not yet checked"):""}</summary><div className="mt-4"><StaffClaim item={c}/></div></details>:null}
   </div>;
+}
+
+function StaffClaim({ item }: { item: Parameters<typeof ClaimPanel>[0]["item"] }) {
+  const session = useStaffSession();
+  // Saving policy terms from a staff account marks them as checked against the policy document.
+  return <ClaimPanel item={item} actor={session?.name ?? "Analyst"} isStaff/>;
 }

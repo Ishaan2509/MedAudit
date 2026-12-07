@@ -1,5 +1,5 @@
 import type { StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
-import { EMPTY_SNAPSHOT } from "../../../src/lib/engine/store-core.ts";
+import { EMPTY_SNAPSHOT, hasCaseAccess } from "../../../src/lib/engine/store-core.ts";
 import type { AuthUser } from "../../../src/lib/actions-meta.ts";
 
 /**
@@ -8,7 +8,8 @@ import type { AuthUser } from "../../../src/lib/actions-meta.ts";
  */
 export function visibleSnapshot(snapshot: StoreSnapshot, user: AuthUser): StoreSnapshot {
   if (user.role === "staff") return snapshot;
-  const mine = new Set(snapshot.cases.filter((item) => item.ownerId === user.id).map((item) => item.id));
+  // Own cases plus cases shared through an active caregiver grant (FR-004). Revocation and expiry apply on the next request.
+  const mine = new Set(snapshot.cases.filter((item) => hasCaseAccess(item, user.id)).map((item) => item.id));
   const own = <T extends { caseId?: string }>(items: T[]) => items.filter((item) => item.caseId !== undefined && mine.has(item.caseId));
   return {
     ...EMPTY_SNAPSHOT,
@@ -24,6 +25,9 @@ export function visibleSnapshot(snapshot: StoreSnapshot, user: AuthUser): StoreS
     billVersions: own(snapshot.billVersions),
     reportSnapshots: own(snapshot.reportSnapshots),
     lineCorrections: own(snapshot.lineCorrections),
+    feedback: own(snapshot.feedback ?? []),
+    // Public escalation/deadline rules (sources and dates) are shown to patients for their reminders.
+    deadlineRules: snapshot.deadlineRules ?? [],
     // evidencePolicies, rateRules, packageRules, auditLogs: internal only
   };
 }

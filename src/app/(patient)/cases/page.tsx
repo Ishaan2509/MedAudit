@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { Search, SlidersHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
-import { useCases, formatINR, useSession } from "@/lib/services";
+import { hasCaseAccess, useCases, formatINR, useSession } from "@/lib/services";
 import { StatusBadge } from "@/components/StatusBadge";
 import { NextStepCell } from "@/components/NextStep";
 
 export default function CasesPage() {
   const session=useSession();
-  const cases=useCases().filter((item)=>item.ownerId===(session?.userId??"user-ananya"));
+  const cases=useCases().filter((item)=>hasCaseAccess(item,session?.userId??"user-ananya"));
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const filtered = cases.filter((item) => (status === "All" || item.status === status) && `${item.hospital} ${item.treatment} ${item.id}`.toLowerCase().includes(query.toLowerCase()));

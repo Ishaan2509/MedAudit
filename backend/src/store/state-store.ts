@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
 
 /**
@@ -13,7 +14,7 @@ export interface StateStore {
   clear?(): Promise<void>;
 }
 
-export interface StoredFile { id: string; caseId?: string; name: string; mimeType: string; sizeBytes: number; data: Buffer; ownerId: string }
+export interface StoredFile { id: string; caseId?: string; name: string; mimeType: string; sizeBytes: number; data: Buffer; ownerId: string; encrypted?: boolean }
 export interface FileStore {
   put(file: StoredFile): Promise<void>;
   get(id: string): Promise<StoredFile | undefined>;
@@ -38,9 +39,35 @@ export class MemoryFileStore implements FileStore {
   async has(id: string) { return this.files.has(id); }
 }
 
+/**
+ * Encrypts file bytes with AES-256-GCM before they reach the underlying store (PRD NFR-01: encryption at rest).
+ * Layout: 12-byte IV | 16-byte auth tag | ciphertext. Files stored before a key was configured are returned unchanged.
+ */
+export class EncryptedFileStore implements FileStore {
+  constructor(private readonly inner: FileStore, private readonly key: Buffer) {}
+  async put(file: StoredFile) {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.key, iv);
+    cipher.setAAD(Buffer.from(file.id));
+    const body = Buffer.concat([cipher.update(file.data), cipher.final()]);
+    await this.inner.put({ ...file, data: Buffer.concat([iv, cipher.getAuthTag(), body]), encrypted: true });
+  }
+  async get(id: string) {
+    const file = await this.inner.get(id);
+    if (!file || !file.encrypted) return file;
+    const decipher = createDecipheriv("aes-256-gcm", this.key, file.data.subarray(0, 12));
+    decipher.setAAD(Buffer.from(id));
+    decipher.setAuthTag(file.data.subarray(12, 28));
+    return { ...file, data: Buffer.concat([decipher.update(file.data.subarray(28)), decipher.final()]), encrypted: false };
+  }
+  has(id: string) { return this.inner.has(id); }
+  /** Raw stored bytes (tests use this to prove nothing readable is at rest). */
+  raw(id: string) { return this.inner.get(id); }
+}
+
 const stateSchema = new mongoose.Schema({ _id: String, rev: { type: Number, required: true }, data: { type: mongoose.Schema.Types.Mixed, required: true } }, { minimize: false, versionKey: false });
 const fileSchema = new mongoose.Schema({
-  _id: String, caseId: String, ownerId: String, name: String, mimeType: String, sizeBytes: Number, data: Buffer,
+  _id: String, caseId: String, ownerId: String, name: String, mimeType: String, sizeBytes: Number, data: Buffer, encrypted: Boolean,
 }, { versionKey: false, timestamps: true });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyModel = mongoose.Model<any>;
@@ -66,13 +93,13 @@ export class MongoStateStore implements StateStore {
 
 export class MongoFileStore implements FileStore {
   async put(file: StoredFile) {
-    await FileModel.updateOne({ _id: file.id }, { $set: { caseId: file.caseId, ownerId: file.ownerId, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, data: file.data } }, { upsert: true });
+    await FileModel.updateOne({ _id: file.id }, { $set: { caseId: file.caseId, ownerId: file.ownerId, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, data: file.data, encrypted: !!file.encrypted } }, { upsert: true });
   }
   async get(id: string) {
-    const doc = await FileModel.findById(id).lean<{ _id: string; caseId?: string; ownerId: string; name: string; mimeType: string; sizeBytes: number; data: { buffer?: Uint8Array } | Buffer }>();
+    const doc = await FileModel.findById(id).lean<{ _id: string; caseId?: string; ownerId: string; name: string; mimeType: string; sizeBytes: number; encrypted?: boolean; data: { buffer?: Uint8Array } | Buffer }>();
     if (!doc) return undefined;
     const raw = doc.data as unknown as { buffer?: Uint8Array } & Uint8Array;
-    return { id: doc._id, caseId: doc.caseId, ownerId: doc.ownerId, name: doc.name, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, data: Buffer.from(raw.buffer ?? raw) };
+    return { id: doc._id, caseId: doc.caseId, ownerId: doc.ownerId, name: doc.name, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, encrypted: !!doc.encrypted, data: Buffer.from(raw.buffer ?? raw) };
   }
   async has(id: string) { return (await FileModel.exists({ _id: id })) !== null; }
 }
