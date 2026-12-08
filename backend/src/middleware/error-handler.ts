@@ -11,7 +11,8 @@ export const notFoundHandler: RequestHandler = (req, res) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
-  // Do not return stack traces, Mongo errors, request bodies, or provider details to clients.
+  // Log enough to diagnose (never the request body), and do not return stack traces, Mongo errors or provider details.
+  console.error(`[error] ${res.locals.requestId ?? "-"} ${_req.method} ${_req.path}: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
   const message = process.env.NODE_ENV === "development" && error instanceof Error
     ? error.message
     : "An unexpected server error occurred";

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Frontend-only demo session. It exists so each area (patient / internal) has one place that knows
- * who is acting, instead of hard-coded names. It is NOT security: real authentication (OTP, MFA,
+ * who is acting, instead of hard-coded names. It is NOT security: real authentication (passwords, Google sign-in,
  * server-side authorization) belongs to the backend and must replace this before any real use.
  */
 export type Session = { role: "patient" | "staff"; name: string; userId: string };

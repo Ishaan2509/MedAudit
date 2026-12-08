@@ -31,7 +31,7 @@ export const CAREGIVER_RELATIONSHIPS = ["Parent", "Spouse / partner", "Child", "
 
 /** The account owner records a caregiver's authority, its scope (this case only) and its expiry. */
 export function grantCaregiverAccess(input: {
-  caseId: string; caregiverId: string; caregiverName: string; mobileHint?: string; relationship: string;
+  caseId: string; caregiverId: string; caregiverName: string; contactHint?: string; relationship: string;
   expiresAt: string; attestation: boolean; actor: string; actorId?: string;
 }): ActionResult & { grantId?: string } {
   const item = findCase(input.caseId);
@@ -50,7 +50,7 @@ export function grantCaregiverAccess(input: {
     return { ok: false, message: "This person already has active access to the case. Revoke it first to change the terms." };
   }
   const grant: CaregiverGrant = {
-    id: id("CG"), userId: input.caregiverId, name: input.caregiverName.trim(), mobileHint: input.mobileHint,
+    id: id("CG"), userId: input.caregiverId, name: input.caregiverName.trim(), contactHint: input.contactHint,
     relationship: input.relationship, expiresAt: input.expiresAt, grantedAt: now(), grantedBy: input.actor,
     attestation: "Account owner confirmed they are the patient, or the patient's guardian or lawful representative, and authorised this access.",
   };

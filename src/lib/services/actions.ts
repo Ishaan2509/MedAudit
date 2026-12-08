@@ -54,14 +54,15 @@ export const applyExtraction = act.applyExtraction;
 
 /**
  * Shares one case with another person's MedAudit account (PRD FR-004). In API mode the server finds the account by
- * mobile number and records the grant; in the browser demo there are no other accounts, so a demo caregiver is recorded.
+ * email and records the grant; in the browser demo there are no other accounts, so a demo caregiver is recorded.
  */
-export async function grantCaregiver(input: { caseId: string; mobile: string; relationship: string; expiresAt: string; attestation: boolean; actor: string; actorId: string }) {
-  const digits = input.mobile.replace(/\D/g, "").slice(-10);
-  if (!/^[6-9]\d{9}$/.test(digits)) return { ok: false, message: "Enter a valid 10-digit Indian mobile number" };
-  if (API_MODE) return grantCaregiverRemote(input.caseId, { mobile: digits, relationship: input.relationship, expiresAt: input.expiresAt, attestation: input.attestation });
+export async function grantCaregiver(input: { caseId: string; email: string; relationship: string; expiresAt: string; attestation: boolean; actor: string; actorId: string }) {
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, message: "Enter a valid email address" };
+  if (API_MODE) return grantCaregiverRemote(input.caseId, { email, relationship: input.relationship, expiresAt: input.expiresAt, attestation: input.attestation });
+  const [local, domain] = email.split("@");
   return localActions.grantCaregiverAccess({
-    caseId: input.caseId, caregiverId: `user-${digits}`, caregiverName: "Demo caregiver", mobileHint: `+91 ${digits.slice(0, 2)}••• ••${digits.slice(-3)}`,
+    caseId: input.caseId, caregiverId: `user-${email}`, caregiverName: "Demo caregiver", contactHint: `${local.slice(0, 2)}•••@${domain}`,
     relationship: input.relationship, expiresAt: input.expiresAt, attestation: input.attestation, actor: input.actor, actorId: input.actorId,
   });
 }

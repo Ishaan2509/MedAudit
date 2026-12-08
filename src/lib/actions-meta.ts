@@ -20,7 +20,7 @@ export interface ActionMeta {
   findingId?: (args: Args) => string | undefined;
   /** Only the account owner may call it; caregivers with delegated access may not (consent and access management). */
   ownerOnly?: boolean;
-  /** Not callable through POST /actions; the server runs it itself after its own checks (e.g. resolving a user by mobile). */
+  /** Not callable through POST /actions; the server runs it itself after its own checks (e.g. resolving a user by email). */
   internal?: boolean;
   /** Overwrite identity-bearing arguments with the authenticated user, so a client cannot act as someone else. */
   inject?: (args: Args, user: AuthUser) => Args;

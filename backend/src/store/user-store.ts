@@ -1,16 +1,23 @@
 import mongoose from "mongoose";
 import type { Role } from "../../../src/lib/actions-meta.ts";
 
-export interface UserPreferences { language: "English" | "Hindi"; sms: boolean; email: boolean; whatsapp: boolean }
+export interface UserPreferences { language: "English" | "Hindi"; email: boolean }
 export interface UserRecord {
-  id: string; name: string; role: Role; mobile: string; passwordHash: string;
+  id: string; name: string; role: Role;
+  /** Lower-case; the account's sign-in identity. */
+  email: string;
+  /** Absent for accounts that only sign in with Google. */
+  passwordHash?: string;
+  /** Google's stable account id ("sub"), set the first time the person signs in with Google. */
+  googleSub?: string;
   failedAttempts: number; lockedUntil?: number; createdAt: number;
   preferences?: UserPreferences;
-  /** Accounts created by SMS code have no password until the user sets one. */
-  passwordSet?: boolean;
 }
 export interface UserStore {
-  findByMobile(mobile: string): Promise<UserRecord | undefined>;
+  /** Prepares storage (indexes). Safe to call more than once. */
+  init?(): Promise<void>;
+  findByEmail(email: string): Promise<UserRecord | undefined>;
+  findByGoogleSub(sub: string): Promise<UserRecord | undefined>;
   findById(id: string): Promise<UserRecord | undefined>;
   create(user: UserRecord): Promise<boolean>;
   update(id: string, patch: Partial<UserRecord>): Promise<void>;
@@ -19,18 +26,23 @@ export interface UserStore {
 
 export class MemoryUserStore implements UserStore {
   private users = new Map<string, UserRecord>();
-  async findByMobile(mobile: string) { return [...this.users.values()].find((u) => u.mobile === mobile); }
+  async findByEmail(email: string) { return [...this.users.values()].find((u) => u.email === email); }
+  async findByGoogleSub(sub: string) { return [...this.users.values()].find((u) => u.googleSub === sub); }
   async findById(id: string) { return this.users.get(id); }
-  async create(user: UserRecord) { if (await this.findByMobile(user.mobile) || this.users.has(user.id)) return false; this.users.set(user.id, { ...user }); return true; }
-  async update(id: string, patch: Partial<UserRecord>) { const u = this.users.get(id); if (u) Object.assign(u, patch); }
+  async create(user: UserRecord) { if (await this.findByEmail(user.email) || this.users.has(user.id)) return false; this.users.set(user.id, { ...user }); return true; }
+  async update(id: string, patch: Partial<UserRecord>) {
+    const user = this.users.get(id) as unknown as Record<string, unknown> | undefined;
+    if (!user) return;
+    for (const [key, value] of Object.entries(patch)) { if (value === undefined) delete user[key]; else user[key] = value; }
+  }
   async list() { return [...this.users.values()].map((u) => ({ ...u })); }
 }
 
 const userSchema = new mongoose.Schema({
-  _id: String, name: String, role: String, mobile: { type: String, unique: true, index: true }, passwordHash: String,
-  failedAttempts: Number, lockedUntil: Number, createdAt: Number, passwordSet: Boolean,
-  preferences: { language: String, sms: Boolean, email: Boolean, whatsapp: Boolean },
-}, { versionKey: false });
+  _id: String, name: String, role: String, email: String, passwordHash: String, googleSub: String,
+  failedAttempts: Number, lockedUntil: Number, createdAt: Number,
+  preferences: { language: String, email: Boolean },
+}, { versionKey: false, autoIndex: false });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const UserModel = (mongoose.models.AppUser ?? mongoose.model("AppUser", userSchema)) as mongoose.Model<any>;
 
@@ -40,7 +52,21 @@ function toRecord(doc: Record<string, unknown> | null): UserRecord | undefined {
   return { id: String(_id), ...(rest as Omit<UserRecord, "id">) };
 }
 export class MongoUserStore implements UserStore {
-  async findByMobile(mobile: string) { return toRecord(await UserModel.findOne({ mobile }).lean()); }
+  private ready?: Promise<void>;
+  /**
+   * Accounts used to be keyed by mobile number. The old unique "mobile_1" index would reject every new account that
+   * has no number, so it is dropped; email and Google ids get unique indexes that apply only where the field is set.
+   */
+  init() {
+    this.ready ??= (async () => {
+      await UserModel.collection.dropIndex("mobile_1").catch(() => undefined);
+      await UserModel.collection.createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } });
+      await UserModel.collection.createIndex({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } });
+    })().catch((error: unknown) => { this.ready = undefined; throw error; });
+    return this.ready;
+  }
+  async findByEmail(email: string) { return toRecord(await UserModel.findOne({ email }).lean()); }
+  async findByGoogleSub(sub: string) { return toRecord(await UserModel.findOne({ googleSub: sub }).lean()); }
   async findById(id: string) { return toRecord(await UserModel.findById(id).lean()); }
   async create(user: UserRecord) {
     const { id, ...rest } = user;

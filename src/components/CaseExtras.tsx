@@ -48,7 +48,7 @@ export function CaregiverPanel({ item, isOwner, actor, actorId }: { item: AuditC
     event.preventDefault();
     const form = event.currentTarget; const data = new FormData(form);
     setBusy(true);
-    const result = await grantCaregiver({ caseId: item.id, mobile: String(data.get("mobile") ?? ""), relationship: String(data.get("relationship") ?? ""), expiresAt: String(data.get("expiresAt") ?? ""), attestation: data.get("attestation") === "on", actor, actorId });
+    const result = await grantCaregiver({ caseId: item.id, email: String(data.get("email") ?? ""), relationship: String(data.get("relationship") ?? ""), expiresAt: String(data.get("expiresAt") ?? ""), attestation: data.get("attestation") === "on", actor, actorId });
     setBusy(false);
     notify(result);
     if (result.ok) form.reset();
@@ -60,18 +60,18 @@ export function CaregiverPanel({ item, isOwner, actor, actorId }: { item: AuditC
       {grants.length ? grants.map((grant) => {
         const live = !grant.revokedAt && grant.expiresAt >= today;
         return <div key={grant.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-          <div><p className="font-semibold">{grant.name} <span className="font-normal text-[#718079]">· {grant.relationship}{grant.mobileHint ? ` · ${grant.mobileHint}` : ""}</span></p>
+          <div><p className="font-semibold">{grant.name} <span className="font-normal text-[#718079]">· {grant.relationship}{grant.contactHint ? ` · ${grant.contactHint}` : ""}</span></p>
             <p className="mt-1 text-xs text-[#718079]">{grant.revokedAt ? `Removed ${grant.revokedAt} by ${grant.revokedBy}` : live ? `Access until ${grant.expiresAt}` : `Expired ${grant.expiresAt}`} · granted {grant.grantedAt} by {grant.grantedBy}</p></div>
           {live && isOwner ? <button type="button" onClick={async () => notify(await revokeCaregiverAccess({ caseId: item.id, grantId: grant.id, actor }))} className="inline-flex items-center gap-1 rounded-lg border border-[#f0c9c4] px-3 py-1.5 text-xs font-semibold text-[#b42318]"><Trash2 size={14}/>Remove access</button> : null}
         </div>;
       }) : <p className="p-3 text-sm text-[#65756f]">No one else has access to this case.</p>}
     </div>
     {isOwner ? <form onSubmit={submit} className="mt-5 grid gap-3 sm:grid-cols-3">
-      <label className="text-sm font-medium">Their mobile number<input name="mobile" required inputMode="numeric" maxLength={14} className={input} placeholder="10-digit number"/></label>
+      <label className="text-sm font-medium">Their email address<input name="email" type="email" required maxLength={254} autoComplete="off" className={input} placeholder="name@example.com"/></label>
       <label className="text-sm font-medium">Relationship to the patient<select name="relationship" required className={input}>{CAREGIVER_RELATIONSHIPS.map((relationship) => <option key={relationship}>{relationship}</option>)}</select></label>
       <label className="text-sm font-medium">Access ends on<input name="expiresAt" type="date" required min={today} className={input}/></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-3"><input name="attestation" type="checkbox" required className="mt-1"/>I am the patient, or the patient&apos;s guardian or lawful representative, and I authorise this person to access this case.</label>
-      <div className="sm:col-span-3"><button disabled={busy} className={button}>Share this case</button>{API_MODE ? <p className="mt-2 text-xs text-[#718079]">The person must already have a MedAudit account with this mobile number. {active.length} active.</p> : <p className="mt-2 text-xs text-[#80611f]">Demo: no other accounts exist here, so a demo caregiver is recorded.</p>}</div>
+      <div className="sm:col-span-3"><button disabled={busy} className={button}>Share this case</button>{API_MODE ? <p className="mt-2 text-xs text-[#718079]">The person must already have a MedAudit account with this email (or sign in once with Google using it). {active.length} active.</p> : <p className="mt-2 text-xs text-[#80611f]">Demo: no other accounts exist here, so a demo caregiver is recorded.</p>}</div>
     </form> : <p className="mt-4 text-xs text-[#718079]">Only the account that created this case can change who has access.</p>}
   </section>;
 }

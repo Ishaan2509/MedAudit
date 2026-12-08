@@ -3,18 +3,16 @@ import { connectDatabase } from "./config/database.js";
 import { EngineRunner } from "./services/engine-runner.js";
 import { AuthService } from "./services/auth.js";
 import { EncryptedFileStore, MemoryFileStore, MemoryStateStore, MongoFileStore, MongoStateStore, type FileStore, type StateStore } from "./store/state-store.js";
-import { MemoryOtpStore, MongoOtpStore } from "./store/otp-store.js";
-import { OtpService } from "./services/otp.js";
-import { createSmsSender, type SmsSender } from "./services/sms.js";
+import { GoogleOAuthClient, type GoogleClient } from "./services/google.js";
 import { GeminiBillExtractor, type BillExtractor } from "./services/extraction.js";
 import { MemoryUserStore, MongoUserStore, type UserStore } from "./store/user-store.js";
 
-export interface Services { runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; otp: OtpService; extractor?: BillExtractor; extractionMode: "demo" | "ai" | "manual" }
+export interface Services { runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; extractor?: BillExtractor; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
   /** Tests inject fakes; production builds them from the environment. */
-  sms?: SmsSender | null; extractor?: BillExtractor | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
+  google?: GoogleClient | null; extractor?: BillExtractor | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
 }
 
 export function buildServices(options: BuildOptions = {}): Services {
@@ -27,9 +25,8 @@ export function buildServices(options: BuildOptions = {}): Services {
   const extractionMode = options.extractionMode ?? env.EXTRACTION_MODE;
   const extractor = options.extractor === undefined ? (extractionMode === "ai" ? new GeminiBillExtractor() : undefined) : options.extractor ?? undefined;
   const runner = new EngineRunner(state, { maxUploadBytes: options.maxUploadBytes ?? env.maxUploadBytes, seedDemoData: options.seedDemoData ?? env.seedDemoData, demoExtraction: extractionMode === "demo" });
-  const sms = options.sms === undefined ? createSmsSender() : options.sms ?? undefined;
-  const otp = new OtpService(kind === "memory" ? new MemoryOtpStore() : new MongoOtpStore(), sms, env.jwtSecret, env.NODE_ENV !== "production" && sms?.name === "console");
-  return { runner, auth: new AuthService(users, env.jwtSecret), files, state, users, otp, extractor, extractionMode };
+  const google = options.google === undefined ? (env.googleEnabled ? new GoogleOAuthClient(env.GOOGLE_CLIENT_ID!, env.GOOGLE_CLIENT_SECRET!) : undefined) : options.google ?? undefined;
+  return { runner, auth: new AuthService(users, env.jwtSecret), files, state, users, google, extractor, extractionMode };
 }
 
 let shared: Promise<Services> | undefined;
@@ -40,6 +37,7 @@ export function getServices(): Promise<Services> {
       await connectDatabase();
       const services = buildServices();
       await services.runner.ensureInitialised();
+      await services.users.init?.();
       if (env.seedDemoData) await services.auth.ensureDemoUsers();
       return services;
     })().catch((error: unknown) => { shared = undefined; throw error; });
@@ -47,5 +45,5 @@ export function getServices(): Promise<Services> {
   return shared;
 }
 
-/** Tests only: run the app against services built with injected fakes (SMS, extraction, encryption key). */
+/** Tests only: run the app against services built with injected fakes (Google, extraction, encryption key). */
 export function useServicesForTesting(services: Services) { shared = Promise.resolve(services); }

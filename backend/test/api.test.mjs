@@ -20,8 +20,8 @@ async function call(path, { method = "GET", body, cookie, raw } = {}) {
   const json = await res.json().catch(() => ({}));
   return { status: res.status, json, setCookie: res.headers.get("set-cookie") };
 }
-async function login(mobile, password = "Demo@12345") {
-  const r = await call("/auth/login", { method: "POST", body: { mobile, password } });
+async function login(email, password = "Demo@12345") {
+  const r = await call("/auth/login", { method: "POST", body: { email, password } });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   return r.setCookie.split(";")[0];
 }
@@ -38,28 +38,28 @@ test("unauthenticated requests are rejected", async () => {
 });
 
 test("wrong password is rejected and the account locks after repeated failures", async () => {
-  await call("/auth/register", { method: "POST", body: { name: "Lock Test", mobile: "9555500000", password: "rightpassword1" } });
-  const bad = (p) => call("/auth/login", { method: "POST", body: { mobile: "9555500000", password: p } });
+  await call("/auth/register", { method: "POST", body: { name: "Lock Test", email: "lock.test@example.com", password: "rightpassword1" } });
+  const bad = (p) => call("/auth/login", { method: "POST", body: { email: "lock.test@example.com", password: p } });
   for (let i = 0; i < 5; i++) assert.equal((await bad("nope-nope")).status, 401);
   assert.equal((await bad("rightpassword1")).status, 429);
 });
 
 test("a patient only receives their own data; staff receive everything", async () => {
-  const patient = await login("9876543210");
+  const patient = await login("Ananya.Demo@Example.com");
   const mine = (await call("/state", { cookie: patient })).json.data.snapshot;
   assert.ok(mine.cases.length > 0);
   assert.ok(mine.cases.every((c) => c.ownerId === "user-ananya"));
   assert.equal(mine.rateRules.length, 0);
   assert.equal(mine.auditLogs.length, 0);
   assert.ok(mine.lineItems.every((l) => mine.cases.some((c) => c.id === l.caseId)));
-  const staff = await login("+919000000001");
+  const staff = await login("mehra.demo@example.com");
   const all = (await call("/state", { cookie: staff })).json.data.snapshot;
   assert.ok(all.cases.some((c) => c.ownerId === "user-vikram"));
 });
 
 test("role and ownership are enforced on actions", async () => {
-  const patient = await login("9876543210");
-  const staff = await login("+919000000001");
+  const patient = await login("Ananya.Demo@Example.com");
+  const staff = await login("mehra.demo@example.com");
   // patient cannot run staff actions
   assert.equal((await act(patient, "intakeDecision", "MA-2026-1031", "Accepted", "")).status, 403);
   assert.equal((await act(patient, "createRateRule", {})).status, 403);
@@ -74,7 +74,7 @@ test("role and ownership are enforced on actions", async () => {
 });
 
 test("registration creates a patient; created cases belong to the signed-in user, never a client-supplied owner", async () => {
-  const reg = await call("/auth/register", { method: "POST", body: { name: "Test Person", mobile: "9123456789", password: "longenough1" } });
+  const reg = await call("/auth/register", { method: "POST", body: { name: "Test Person", email: "test.person@example.com", password: "longenough1" } });
   assert.equal(reg.status, 201);
   const cookie = reg.setCookie.split(";")[0];
   const created = await act(cookie, "createAuditCase", newCase({ ownerId: "user-ananya" }));
@@ -84,13 +84,13 @@ test("registration creates a patient; created cases belong to the signed-in user
   assert.equal(snap.cases.length, 1);
   assert.equal(snap.cases[0].ownerId, reg.json.data.user.id);
   // ananya must not see it
-  const ananya = await login("9876543210");
+  const ananya = await login("Ananya.Demo@Example.com");
   const a = (await call("/state", { cookie: ananya })).json.data.snapshot;
   assert.ok(!a.cases.some((c) => c.patient === "Test Person"));
 });
 
 test("uploads: owner can upload and download, others cannot, content must match type", async () => {
-  const reg = await call("/auth/register", { method: "POST", body: { name: "Upload Person", mobile: "9000011111", password: "longenough1" } });
+  const reg = await call("/auth/register", { method: "POST", body: { name: "Upload Person", email: "upload.person@example.com", password: "longenough1" } });
   const cookie = reg.setCookie.split(";")[0];
   const created = await act(cookie, "createAuditCase", newCase({ patient: "Upload Person" }));
   assert.equal(created.json.data.result.ok, true, JSON.stringify(created.json));
@@ -104,13 +104,13 @@ test("uploads: owner can upload and download, others cannot, content must match 
   assert.equal((await dl.text()).startsWith("%PDF-"), true);
   const after = (await call("/state", { cookie })).json.data.snapshot.documents.find((d) => d.id === docId);
   assert.equal(after.storageStatus, "stored externally");
-  const stranger = await login("9876543210");
+  const stranger = await login("Ananya.Demo@Example.com");
   assert.equal((await fetch(`${base}/documents/${docId}/file`, { headers: { cookie: stranger } })).status, 404);
   assert.equal((await put(stranger, Buffer.from("%PDF-1.4 x"))).status, 404);
 });
 
 test("concurrent actions are serialised and none is lost", async () => {
-  const staff = await login("+919000000001");
+  const staff = await login("mehra.demo@example.com");
   const results = await Promise.all(["Normal", "High", "Normal", "High"].map((p, i) =>
     act(staff, "updateCaseRouting", { caseId: "MA-2026-1031", priority: p, analyst: i % 2 ? "R. Iyer" : "Dr. K. Mehra" })));
   assert.ok(results.every((r) => r.status === 200));
@@ -118,16 +118,16 @@ test("concurrent actions are serialised and none is lost", async () => {
 
 test("browser origins: same-origin and listed origins pass, others are refused", async () => {
   const host = new URL(base).host;
-  const post = (origin) => fetch(base + "/auth/login", { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ mobile: "1", password: "x" }) });
+  const post = (origin) => fetch(base + "/auth/login", { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ email: "a@b.co", password: "x" }) });
   assert.notEqual((await post(`http://${host}`)).status, 403);
   assert.notEqual((await post("http://localhost:3000")).status, 403);
   assert.equal((await post("https://evil.example")).status, 403);
 });
 
 test("full lifecycle over the API: intake → extraction → audit → review → report → letter → submission → outcome", async () => {
-  const reg = await call("/auth/register", { method: "POST", body: { name: "Life Cycle", mobile: "9444400000", password: "longenough1" } });
+  const reg = await call("/auth/register", { method: "POST", body: { name: "Life Cycle", email: "life.cycle@example.com", password: "longenough1" } });
   const patient = reg.setCookie.split(";")[0];
-  const staff = await login("+919000000001");
+  const staff = await login("mehra.demo@example.com");
   const ok = async (label, promise) => {
     const r = await promise;
     assert.equal(r.status, 200, `${label}: ${JSON.stringify(r.json)}`);

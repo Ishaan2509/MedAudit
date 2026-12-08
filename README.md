@@ -12,7 +12,7 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 
 | Feature | PRD | Needs configuration |
 |---|---|---|
-| Sign-in / sign-up / password reset by SMS code; staff second step (MFA) | FR-001, NFR-01 | `SMS_PROVIDER=twilio` + `TWILIO_*`; `STAFF_MFA=true` |
+| Accounts by email + password, and “Continue with Google” (patients are created on first Google sign-in; staff accounts are linked by email) | FR-001 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL` |
 | Caregiver access to one case, with relationship, attestation and expiry | FR-004 | — |
 | Automated bill-line extraction (Gemini) or analyst entry, source page kept | FR-007 | `EXTRACTION_MODE=ai`, `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Downloadable report and evidence pack (ZIP with checksums) | FR-018 | — |
@@ -32,7 +32,7 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 | | `NEXT_PUBLIC_DATA_ADAPTER=mock` (default) | `NEXT_PUBLIC_DATA_ADAPTER=api` |
 |---|---|---|
 | Needs a backend | no | yes (Express + MongoDB) |
-| Sign-in | one-click demo roles | real accounts (mobile + password, httpOnly cookie) |
+| Sign-in | one-click demo roles | real accounts (email + password or Google, httpOnly cookie) |
 | Data | localStorage in the browser | MongoDB; each patient only receives their own cases |
 | Rules (who may do what, report gates, ownership) | enforced in the browser (demo only) | enforced on the server |
 | Uploaded files | metadata only | stored (max 4 MB each), viewable/downloadable by the owner and staff |
@@ -60,7 +60,7 @@ npm run dev                                   # app on http://localhost:3000
 Create the first internal (staff) account — staff cannot self-register:
 
 ```bash
-STAFF_NAME="Your Name" STAFF_MOBILE=9876500000 STAFF_PASSWORD='at-least-12-characters' npm run seed --prefix backend -- --staff
+STAFF_NAME="Your Name" STAFF_EMAIL=you@example.org STAFF_PASSWORD='at-least-12-characters' npm run seed --prefix backend -- --staff
 ```
 
 Demo accounts (only when seeded): patient `9876543210`, staff `9000000001` and `9000000002`, password `Demo@12345`.
@@ -77,15 +77,16 @@ The Next.js app and the API deploy together: `api/index.ts` is the Express funct
    - `JWT_SECRET=<openssl rand -hex 32>`
    - `MAX_UPLOAD_MB=4` (Vercel request bodies are limited to ~4.5 MB)
    - recommended: `FILE_ENCRYPTION_KEY=<openssl rand -hex 32>` (keep a safe copy: files cannot be read without it)
-   - optional: `EXTRACTION_MODE=ai|manual`, `GEMINI_API_KEY`, `GEMINI_MODEL`; `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`; `STAFF_MFA=true` (needs SMS)
+   - optional: `EXTRACTION_MODE=ai|manual`, `GEMINI_API_KEY`, `GEMINI_MODEL`; `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL=https://<your-app>.vercel.app` (in Google Cloud Console, add `https://<your-app>.vercel.app/api/v1/auth/google/callback` as an authorised redirect URI)
    - optional for a demo site: `SEED_DEMO_DATA=true` and `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true` (**never** with real patient data)
-4. Deploy. Then create your first staff account by running the `--staff` seed command above locally with `MONGODB_URI` pointing at the same Atlas database.
+4. Deploy. Then create your first staff account by running the `--staff` seed command above (`STAFF_NAME`, `STAFF_EMAIL`, `STAFF_PASSWORD`) locally with `MONGODB_URI` pointing at the same Atlas database.
 5. Check `https://<your-app>.vercel.app/api/v1/health/live` and `/api/v1/health`.
 
 ## Known MVP limits (please read)
 
 - **Extraction is simulated unless configured.** `EXTRACTION_MODE=ai` needs a Gemini key and model; `manual` needs an analyst to type the lines.
-- **SMS codes and staff MFA need an SMS provider.** Without one, sign-in is mobile + password (accounts lock for 15 minutes after 5 failures). Indian SMS delivery also needs DLT registration of the sender and template.
+- **Sign-in is email + password or Google.** Accounts lock for 15 minutes after 5 wrong passwords. There is no password reset by email yet (needs an email service); people with a Google address can use “Continue with Google”. Staff have no second sign-in factor beyond Google's own.
+- **Accounts created with a mobile number before Dec 2026 have no email** and cannot sign in; the people can sign up again with email or Google.
 - **State is one MongoDB document** with optimistic concurrency (fine for an MVP; split per-collection before heavy multi-analyst use). Uploaded files are stored in MongoDB (4 MB cap), not object storage.
 - **No malware scanning** of uploads (signature checks only). Email/WhatsApp notifications and the Hindi interface are not built.
 - The Mongo store and the Vercel deployment could not be exercised in the build sandbox (no MongoDB/Vercel there); everything else is covered by the automated tests, which run the same code on an in-memory store. Run the smoke checklist in `backend/README.md` once against your Atlas database.

@@ -18,13 +18,11 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().optional(),
   /** How bill lines are produced after intake: "demo" (synthetic rows, original behaviour), "ai" (Gemini reads the uploaded bill), "manual" (analysts type them). */
   EXTRACTION_MODE: z.enum(["demo", "ai", "manual"]).default("demo"),
-  /** SMS one-time codes: "none" (disabled), "console" (development only: code is logged and returned to the caller), "twilio". */
-  SMS_PROVIDER: z.enum(["none", "console", "twilio"]).default("none"),
-  TWILIO_ACCOUNT_SID: z.string().optional(),
-  TWILIO_AUTH_TOKEN: z.string().optional(),
-  TWILIO_FROM: z.string().optional(),
-  /** Require an SMS code after the password for staff sign-in (needs an SMS provider). */
-  STAFF_MFA: z.enum(["true", "false"]).default("false"),
+  /** "Sign in with Google": both values come from a Google Cloud OAuth client (type "Web application"). */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** Public address of the app, e.g. https://medaudit12.vercel.app. Google's redirect URI is APP_URL/api/v1/auth/google/callback. */
+  APP_URL: z.preprocess((value) => (value === "" ? undefined : value), z.string().url().optional()),
   /** 32-byte key (64 hex characters or base64) that encrypts stored document files with AES-256-GCM. */
   FILE_ENCRYPTION_KEY: z.string().optional(),
 });
@@ -43,11 +41,8 @@ if (parsed.data.NODE_ENV === "production" && parsed.data.STORE === "memory") {
   throw new Error("Invalid backend environment: STORE=memory cannot be used in production");
 }
 
-if (parsed.data.NODE_ENV === "production" && parsed.data.SMS_PROVIDER === "console") {
-  throw new Error("Invalid backend environment: SMS_PROVIDER=console prints codes and cannot be used in production");
-}
-if (parsed.data.SMS_PROVIDER === "twilio" && (!parsed.data.TWILIO_ACCOUNT_SID || !parsed.data.TWILIO_AUTH_TOKEN || !parsed.data.TWILIO_FROM)) {
-  throw new Error("Invalid backend environment: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM are required when SMS_PROVIDER=twilio");
+if (!!parsed.data.GOOGLE_CLIENT_ID !== !!parsed.data.GOOGLE_CLIENT_SECRET) {
+  throw new Error("Invalid backend environment: set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither");
 }
 if (parsed.data.EXTRACTION_MODE === "ai" && (!parsed.data.GEMINI_API_KEY || !parsed.data.GEMINI_MODEL)) {
   throw new Error("Invalid backend environment: GEMINI_API_KEY and GEMINI_MODEL are required when EXTRACTION_MODE=ai");
@@ -67,6 +62,6 @@ export const env = {
   cookieSecure: parsed.data.COOKIE_SECURE ? parsed.data.COOKIE_SECURE === "true" : parsed.data.NODE_ENV === "production",
   corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
   fileEncryptionKey: parseKey(parsed.data.FILE_ENCRYPTION_KEY),
-  smsEnabled: parsed.data.SMS_PROVIDER !== "none",
-  staffMfa: parsed.data.STAFF_MFA === "true" && parsed.data.SMS_PROVIDER !== "none",
+  googleEnabled: !!parsed.data.GOOGLE_CLIENT_ID && !!parsed.data.GOOGLE_CLIENT_SECRET,
+  appUrl: (parsed.data.APP_URL as string | undefined)?.replace(/\/+$/, ""),
 };

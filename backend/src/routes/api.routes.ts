@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { COOKIE_NAME, requireJson, requireUser } from "../middleware/auth.js";
-import { AuthError, maskMobile, normaliseMobile } from "../services/auth.js";
+import { AuthError, maskEmail } from "../services/auth.js";
+import { newPkce } from "../services/google.js";
+import { randomBytes } from "node:crypto";
 import { visibleSnapshot } from "../services/visibility.js";
 import { verifyAuditLogs } from "../services/audit-chain.js";
 import { buildZip } from "../utils/zip.js";
@@ -12,15 +14,15 @@ import type { AuthUser } from "../../../src/lib/actions-meta.ts";
 import { hasCaseAccess, todayIST, validateUploadFile, type StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
 import { renderReportHtml } from "../../../src/lib/report-export.ts";
 
-const credentials = z.object({ mobile: z.string().min(5).max(20), password: z.string().min(1).max(200) });
+const credentials = z.object({ email: z.string().min(3).max(254), password: z.string().min(1).max(200) });
 const registration = credentials.extend({ name: z.string().min(2).max(100) });
 const actionBody = z.object({ args: z.array(z.unknown()).max(8) });
-const otpRequest = z.object({ mobile: z.string().min(5).max(20), purpose: z.enum(["login", "register", "reset"]) });
-const otpVerify = otpRequest.extend({ code: z.string().min(4).max(10), name: z.string().max(100).optional(), password: z.string().max(200).optional() });
-const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), sms: z.boolean(), email: z.boolean(), whatsapp: z.boolean() });
-const caregiverBody = z.object({ mobile: z.string().min(5).max(20), relationship: z.string().min(1).max(60), expiresAt: z.string().max(10), attestation: z.boolean() });
+const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), email: z.boolean() });
+const caregiverBody = z.object({ email: z.string().min(3).max(254), relationship: z.string().min(1).max(60), expiresAt: z.string().max(10), attestation: z.boolean() });
 
-const MFA_COOKIE = "medaudit_mfa";
+const GOOGLE_COOKIE = "medaudit_google";
+/** Only same-site paths are accepted as the place to land after Google sign-in. */
+const safeNext = (value: unknown) => typeof value === "string" && /^\/(?!\/)[\w\-./?=&%]*$/.test(value) ? value : undefined;
 const SYSTEM_USER: AuthUser = { id: "system-document-service", name: "Document service", role: "staff" };
 
 function setSessionCookie(res: Response, token: string, maxAgeSeconds: number) {
@@ -43,19 +45,19 @@ function canSeeCase(snapshot: StoreSnapshot, caseId: string | undefined, user: A
 export function apiRouter(getServices: () => Promise<Services>) {
   const router = Router();
 
-  // ── auth ──
+  // ── auth: email + password, or Google ──
   router.get("/auth/options", async (_req, res) => {
-    const { otp, extractionMode } = await getServices();
-    res.json({ data: { otp: otp.enabled, staffMfa: env.staffMfa, extractionMode } });
+    const { google, extractionMode } = await getServices();
+    res.json({ data: { google: !!google, extractionMode } });
   });
 
   router.post("/auth/register", requireJson, async (req, res) => {
     const body = registration.safeParse(req.body);
-    if (!body.success) return void bad(res, 400, "VALIDATION", "Name, mobile number and password are required");
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Name, email and password are required");
     const { auth } = await getServices();
     try {
       await auth.register(body.data);
-      const session = await auth.login(body.data.mobile, body.data.password);
+      const session = await auth.login(body.data.email, body.data.password);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       res.status(201).json({ data: { user: session.user } });
     } catch (error) {
@@ -66,17 +68,10 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.post("/auth/login", requireJson, async (req, res) => {
     const body = credentials.safeParse(req.body);
-    if (!body.success) return void bad(res, 400, "VALIDATION", "Mobile number and password are required");
-    const { auth, otp } = await getServices();
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Email and password are required");
+    const { auth } = await getServices();
     try {
-      const session = await auth.login(body.data.mobile, body.data.password);
-      // Staff MFA (PRD NFR-01): the password alone does not create a session; an SMS code to the account's number must follow.
-      if (session.user.role === "staff" && env.staffMfa) {
-        const record = await auth.findUserByMobile(body.data.mobile);
-        const sent = await otp.request(record!.mobile, "mfa");
-        res.cookie(MFA_COOKIE, auth.signMfaChallenge(session.user), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/" });
-        return void res.status(202).json({ data: { mfaRequired: true, mobileHint: maskMobile(record!.mobile), ...sent } });
-      }
+      const session = await auth.login(body.data.email, body.data.password);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       res.json({ data: { user: session.user } });
     } catch (error) {
@@ -85,72 +80,46 @@ export function apiRouter(getServices: () => Promise<Services>) {
     }
   });
 
-  router.post("/auth/mfa/verify", requireJson, async (req, res) => {
-    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
-    const { auth, otp } = await getServices();
-    const record = await auth.verifyMfaChallenge((req.cookies as Record<string, string> | undefined)?.[MFA_COOKIE]);
-    if (!record) return void bad(res, 401, "AUTH", "Your sign-in attempt expired. Enter your password again.");
-    try {
-      await otp.verify(record.mobile, "mfa", code);
-      const session = auth.sessionFor(record);
-      res.clearCookie(MFA_COOKIE, { path: "/" });
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
-      res.json({ data: { user: session.user } });
-    } catch (error) {
-      if (sendAuthError(res, error)) return;
-      throw error;
-    }
+  // "Continue with Google": a full-page redirect to Google and back. Errors come back to the login page as ?error=…
+  const googleRedirectUri = (req: Request) => {
+    const base = env.appUrl ?? `${String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0]}://${String(req.headers["x-forwarded-host"] ?? req.headers.host)}`;
+    return `${base}/api/v1/auth/google/callback`;
+  };
+  const appBase = (req: Request) => googleRedirectUri(req).replace(/\/api\/v1\/auth\/google\/callback$/, "");
+
+  router.get("/auth/google", async (req, res) => {
+    const { google, auth } = await getServices();
+    if (!google) return void res.redirect(302, `${appBase(req)}/login?error=google-unavailable`);
+    const state = randomBytes(16).toString("base64url");
+    const pkce = newPkce();
+    res.cookie(GOOGLE_COOKIE, auth.signGoogleState({ state, verifier: pkce.verifier, next: safeNext(req.query.next) }), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/api/v1/auth/google" });
+    res.redirect(302, google.authorizeUrl({ redirectUri: googleRedirectUri(req), state, codeChallenge: pkce.challenge }));
   });
 
-  // One-time SMS codes (PRD FR-001): sign in, create an account, or reset a password.
-  router.post("/auth/otp/request", requireJson, async (req, res) => {
-    const body = otpRequest.safeParse(req.body);
-    if (!body.success) return void bad(res, 400, "VALIDATION", "Enter your mobile number");
-    const mobile = normaliseMobile(body.data.mobile);
-    if (!/^\+91\d{10}$/.test(mobile)) return void bad(res, 400, "VALIDATION", "Enter a valid 10-digit Indian mobile number");
-    const { auth, otp } = await getServices();
+  router.get("/auth/google/callback", async (req, res) => {
+    const { google, auth } = await getServices();
+    const fail = (reason: string) => res.redirect(302, `${appBase(req)}/login?error=${reason}`);
+    const saved = auth.readGoogleState((req.cookies as Record<string, string> | undefined)?.[GOOGLE_COOKIE]);
+    res.clearCookie(GOOGLE_COOKIE, { path: "/api/v1/auth/google" });
+    if (!google) return void fail("google-unavailable");
+    if (req.query.error) return void fail("google-cancelled");
+    if (!saved || typeof req.query.state !== "string" || req.query.state !== saved.state || typeof req.query.code !== "string") return void fail("google-expired");
     try {
-      const existing = await auth.findUserByMobile(mobile);
-      if (body.data.purpose === "register" && existing) return void bad(res, 409, "AUTH", "An account with this mobile number already exists. Sign in instead.");
-      // Staff sign in with password (+ MFA); a code alone never opens a staff session.
-      const deliver = body.data.purpose === "register" ? true : !!existing && (body.data.purpose === "reset" || existing.role === "patient");
-      // Same reply whether or not the account exists, so the endpoint cannot be used to discover who has an account.
-      const sent = await otp.request(mobile, body.data.purpose, deliver);
-      res.json({ data: { sent: true, ...sent } });
-    } catch (error) {
-      if (sendAuthError(res, error)) return;
-      throw error;
-    }
-  });
-
-  router.post("/auth/otp/verify", requireJson, async (req, res) => {
-    const body = otpVerify.safeParse(req.body);
-    if (!body.success) return void bad(res, 400, "VALIDATION", "Enter the 6-digit code");
-    const mobile = normaliseMobile(body.data.mobile);
-    const { auth, otp } = await getServices();
-    try {
-      if (body.data.purpose === "register" && (body.data.name ?? "").trim().length < 2) return void bad(res, 400, "VALIDATION", "Enter your full name");
-      if (body.data.purpose === "reset" && (body.data.password ?? "").length < 8) return void bad(res, 400, "VALIDATION", "Choose a new password of at least 8 characters");
-      await otp.verify(mobile, body.data.purpose, body.data.code.trim());
-      if (body.data.purpose === "reset") {
-        await auth.resetPassword(mobile, body.data.password ?? "");
-        return void res.json({ data: { reset: true } });
-      }
-      const session = body.data.purpose === "register"
-        ? await auth.registerVerified({ name: body.data.name ?? "", mobile })
-        : await auth.loginVerified(mobile);
-      if (session.user.role !== "patient") return void bad(res, 403, "AUTH", "Staff accounts sign in with their password");
+      const profile = await google.exchange({ code: req.query.code, redirectUri: googleRedirectUri(req), codeVerifier: saved.verifier });
+      const session = await auth.signInWithGoogle(profile);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
-      res.status(body.data.purpose === "register" ? 201 : 200).json({ data: { user: session.user } });
+      const home = session.user.role === "staff" ? "/admin/dashboard" : "/dashboard";
+      const next = saved.next && (session.user.role === "staff") === saved.next.startsWith("/admin") ? saved.next : home;
+      res.redirect(302, `${appBase(req)}${next}`);
     } catch (error) {
-      if (sendAuthError(res, error)) return;
-      throw error;
+      if (error instanceof AuthError) return void fail(error.status === 403 ? "google-unverified" : "google-conflict");
+      console.error(`[google] ${error instanceof Error ? error.message : String(error)}`);
+      fail("google-failed");
     }
   });
 
   router.post("/auth/logout", (_req, res) => {
     res.clearCookie(COOKIE_NAME, { path: "/" });
-    res.clearCookie(MFA_COOKIE, { path: "/" });
     res.json({ data: { ok: true } });
   });
 
@@ -198,20 +167,20 @@ export function apiRouter(getServices: () => Promise<Services>) {
     res.status(outcome.status).json({ data: { result: outcome.body, snapshot } });
   });
 
-  // ── caregiver access (PRD FR-004): the owner names an existing account by mobile number ──
+  // ── caregiver access (PRD FR-004): the owner names an existing account by email ──
   router.post("/cases/:id/caregivers", requireUser, requireJson, async (req, res) => {
     const user = req.user!;
     if (user.role !== "patient") return void bad(res, 403, "FORBIDDEN", "Only the patient's account can share a case");
     const body = caregiverBody.safeParse(req.body);
-    if (!body.success) return void bad(res, 400, "VALIDATION", "Mobile number, relationship, expiry date and confirmation are required");
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Email, relationship, expiry date and confirmation are required");
     const { auth, runner } = await getServices();
     const caseId = String(req.params.id);
     const owner = await runner.read((state) => state.cases.find((item) => item.id === caseId)?.ownerId);
     if (owner !== user.id) return void bad(res, 404, "NOT_FOUND", "Case not found");
-    const caregiver = await auth.findUserByMobile(body.data.mobile);
-    if (!caregiver || caregiver.role !== "patient") return void bad(res, 404, "NOT_FOUND", "No MedAudit account uses this mobile number. Ask the person to create an account first, then try again.");
+    const caregiver = await auth.findUserByEmail(body.data.email);
+    if (!caregiver || caregiver.role !== "patient") return void bad(res, 404, "NOT_FOUND", "No MedAudit account uses this email. Ask the person to create an account first, then try again.");
     const outcome = await runner.runAction("grantCaregiverAccess", [{
-      caseId, caregiverId: caregiver.id, caregiverName: caregiver.name, mobileHint: maskMobile(caregiver.mobile),
+      caseId, caregiverId: caregiver.id, caregiverName: caregiver.name, contactHint: maskEmail(caregiver.email),
       relationship: body.data.relationship, expiresAt: body.data.expiresAt, attestation: body.data.attestation, actor: user.name, actorId: user.id,
     }], user, { internal: true });
     const snapshot = await runner.read((state) => visibleSnapshot(structuredClone(state), user));

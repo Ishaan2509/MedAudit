@@ -398,8 +398,8 @@ export interface CaregiverGrant {
   id: string;
   userId: string;
   name: string;
-  /** Masked for display, e.g. +91 98••• ••210. */
-  mobileHint?: string;
+  /** Masked email for display, e.g. an•••@example.com. */
+  contactHint?: string;
   relationship: string;
   /** Inclusive last day of access, YYYY-MM-DD (India time). */
   expiresAt: string;
