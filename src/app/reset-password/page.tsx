@@ -1,4 +1,5 @@
 "use client";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,8 +33,8 @@ function ResetForm() {
         <h1 className="font-serif text-3xl text-[#164d40]">Choose a new password</h1>
         {!token ? <p className="mt-4 rounded-xl bg-[#fffaf0] p-4 text-sm text-[#80611f]">This link is incomplete. <Link href="/forgot-password" className="font-semibold underline">Request a new one</Link>.</p> :
           <form onSubmit={submit} className="mt-6 space-y-5">
-            <label className="block text-sm font-semibold">New password (at least 8 characters)<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" className={input} /></label>
-            <label className="block text-sm font-semibold">Confirm new password<input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" className={input} /></label>
+            <label className="block text-sm font-semibold">New password (at least 8 characters)<PasswordInput value={password} onChange={setPassword} className={input} /></label>
+            <label className="block text-sm font-semibold">Confirm new password<PasswordInput value={confirm} onChange={setConfirm} className={input} /></label>
             <button disabled={busy} className="h-12 w-full rounded-xl bg-[#1e7a5f] text-sm font-semibold text-white hover:bg-[#164d40] disabled:opacity-60">Change password</button>
             <p className="text-xs text-[#718079]">Links expire after one hour and work once. <Link href="/forgot-password" className="font-semibold text-[#1e7a5f]">Request a new link</Link></p>
           </form>}

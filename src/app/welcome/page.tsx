@@ -1,4 +1,5 @@
 "use client";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -64,8 +65,8 @@ function Welcome() {
         {onboarding.password ? <section className="mt-8">
           <h2 className="text-sm font-semibold">{hi ? "पासवर्ड बनाएँ" : "Create a password"}</h2>
           <p className="mt-1 text-xs text-[#718079]">{hi ? "आपने Google से साइन अप किया है। पासवर्ड बनाने पर आप बाद में अपने ईमेल और पासवर्ड से भी साइन इन कर सकेंगे।" : "You signed up with Google. A password lets you also sign in later with your email and password."}</p>
-          <label className="mt-4 block text-sm font-semibold">{hi ? "पासवर्ड (कम से कम 8 अक्षर)" : "Password (at least 8 characters)"}<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" className={input} /></label>
-          <label className="mt-4 block text-sm font-semibold">{hi ? "पासवर्ड दोबारा लिखें" : "Confirm password"}<input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" className={input} /></label>
+          <label className="mt-4 block text-sm font-semibold">{hi ? "पासवर्ड (कम से कम 8 अक्षर)" : "Password (at least 8 characters)"}<PasswordInput value={password} onChange={setPassword} className={input} /></label>
+          <label className="mt-4 block text-sm font-semibold">{hi ? "पासवर्ड दोबारा लिखें" : "Confirm password"}<PasswordInput value={confirm} onChange={setConfirm} className={input} /></label>
         </section> : null}
         <button disabled={busy} className="mt-8 h-12 w-full rounded-xl bg-[#1e7a5f] text-sm font-semibold text-white hover:bg-[#164d40] disabled:opacity-60">{hi ? "आगे बढ़ें" : "Continue"}</button>
       </form>
