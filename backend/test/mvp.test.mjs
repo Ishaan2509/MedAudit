@@ -86,7 +86,7 @@ async function googleRoundTrip(profile, next) {
 
 test("email accounts: register, sign in (any letter case), wrong password, no phone numbers anywhere", async () => {
   const options = (await call("/auth/options")).json.data;
-  assert.deepEqual(Object.keys(options).sort(), ["extractionMode", "google"]);
+  assert.deepEqual(Object.keys(options).sort(), ["email", "extractionMode", "google"]);
   assert.equal(options.google, true);
   assert.equal((await call("/auth/register", { method: "POST", body: { name: "Bad", email: "not-an-email", password: "long-enough-1" } })).status, 400);
   const first = await call("/auth/register", { method: "POST", body: { name: "Mail User", email: "Mail.User@Example.com", password: "long-enough-1" } });
@@ -100,7 +100,7 @@ test("email accounts: register, sign in (any letter case), wrong password, no ph
 test("Google sign-in: new patient account, PKCE and state checked, existing email linked, unverified email refused", async () => {
   const created = await googleRoundTrip({ sub: "g-1", email: "New.Google@gmail.com", emailVerified: true, name: "Google Person" }, "/cases");
   assert.equal(created.status, 302);
-  assert.equal(created.location, "https://app.example.test/cases");
+  assert.equal(created.location, "https://app.example.test/welcome?next=%2Fcases", "a new Google account first picks a language and a password");
   const cookie = sessionCookie(created);
   assert.ok(cookie, "a session cookie is set");
   assert.equal((await call("/auth/me", { cookie })).json.data.user.name, "Google Person");
@@ -109,7 +109,7 @@ test("Google sign-in: new patient account, PKCE and state checked, existing emai
   // same Google account again: same user, no duplicate
   const again = await googleRoundTrip({ sub: "g-1", email: "new.google@gmail.com", emailVerified: true, name: "Renamed" });
   assert.equal((await call("/auth/me", { cookie: sessionCookie(again) })).json.data.user.id, (await call("/auth/me", { cookie })).json.data.user.id);
-  assert.equal(again.location, "https://app.example.test/dashboard");
+  assert.equal(again.location, "https://app.example.test/welcome?next=%2Fdashboard", "still has no password or language");
   // a password account with the same email is linked, and keeps working with its password
   await call("/auth/register", { method: "POST", body: { name: "Both Ways", email: "both@example.com", password: "long-enough-1" } });
   const linked = await googleRoundTrip({ sub: "g-2", email: "both@example.com", emailVerified: true, name: "Both Ways" });
@@ -127,7 +127,7 @@ test("Google sign-in: new patient account, PKCE and state checked, existing emai
   const cancelled = await fetch(`${base}/auth/google/callback?error=access_denied`, { redirect: "manual" });
   assert.equal(cancelled.headers.get("location"), "https://app.example.test/login?error=google-cancelled");
   const evil = await googleRoundTrip({ sub: "g-5", email: "evil@example.com", emailVerified: true, name: "x" }, "//evil.example/steal");
-  assert.equal(evil.location, "https://app.example.test/dashboard");
+  assert.equal(evil.location, "https://app.example.test/welcome?next=%2Fdashboard");
   // a Google-only account cannot be signed into with any password
   assert.equal((await call("/auth/login", { method: "POST", body: { email: "new.google@gmail.com", password: "anything-at-all" } })).status, 401);
   // the signed state cookie must never work as a session
@@ -243,4 +243,5 @@ test("staff see real accounts with masked emails; preferences are saved on the a
   const saved = await call("/auth/me/preferences", { method: "PUT", cookie: patient, body: { language: "Hindi", email: false } });
   assert.equal(saved.status, 200);
   assert.deepEqual((await call("/auth/me", { cookie: patient })).json.data.preferences, { language: "Hindi", email: false });
+  assert.deepEqual((await call("/auth/me", { cookie: patient })).json.data.onboarding, { language: false, password: false });
 });

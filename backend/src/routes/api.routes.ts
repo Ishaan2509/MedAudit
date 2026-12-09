@@ -4,6 +4,7 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import { COOKIE_NAME, requireJson, requireUser } from "../middleware/auth.js";
 import { AuthError, maskEmail } from "../services/auth.js";
+import { passwordResetEmail, verificationEmail } from "../services/mailer.js";
 import { newPkce } from "../services/google.js";
 import { randomBytes } from "node:crypto";
 import { visibleSnapshot } from "../services/visibility.js";
@@ -18,6 +19,9 @@ const credentials = z.object({ email: z.string().min(3).max(254), password: z.st
 const registration = credentials.extend({ name: z.string().min(2).max(100) });
 const actionBody = z.object({ args: z.array(z.unknown()).max(8) });
 const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), email: z.boolean() });
+const emailOnly = z.object({ email: z.string().min(3).max(254) });
+const resetBody = z.object({ token: z.string().min(10).max(2000), password: z.string().min(1).max(200) });
+const passwordOnly = z.object({ password: z.string().min(1).max(200) });
 const caregiverBody = z.object({ email: z.string().min(3).max(254), relationship: z.string().min(1).max(60), expiresAt: z.string().max(10), attestation: z.boolean() });
 
 const GOOGLE_COOKIE = "medaudit_google";
@@ -31,7 +35,7 @@ function setSessionCookie(res: Response, token: string, maxAgeSeconds: number) {
 const bad = (res: Response, status: number, code: string, message: string) =>
   res.status(status).json({ error: { code, message, requestId: res.locals.requestId } });
 const sendAuthError = (res: Response, error: unknown) => {
-  if (error instanceof AuthError) { bad(res, error.status, "AUTH", error.message); return true; }
+  if (error instanceof AuthError) { bad(res, error.status, error.code, error.message); return true; }
   return false;
 };
 
@@ -46,24 +50,87 @@ export function apiRouter(getServices: () => Promise<Services>) {
   const router = Router();
 
   // ── auth: email + password, or Google ──
+  const googleRedirectUri = (req: Request) => {
+    const base = env.appUrl ?? `${String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0]}://${String(req.headers["x-forwarded-host"] ?? req.headers.host)}`;
+    return `${base}/api/v1/auth/google/callback`;
+  };
+  const appBase = (req: Request) => googleRedirectUri(req).replace(/\/api\/v1\/auth\/google\/callback$/, "");
+
   router.get("/auth/options", async (_req, res) => {
-    const { google, extractionMode } = await getServices();
-    res.json({ data: { google: !!google, extractionMode } });
+    const { google, extractionMode, mailer } = await getServices();
+    res.json({ data: { google: !!google, email: !!mailer, extractionMode } });
   });
+
+  /** Sends one of the account emails. A failed send is logged, never shown to the person (it would reveal whether an account exists). */
+  const sendMail = async (to: string, build: Omit<import("../services/mailer.js").MailMessage, "to">) => {
+    const { mailer } = await getServices();
+    if (!mailer) return false;
+    try { await mailer.send({ to, ...build }); return true; }
+    catch (error) { console.error(`[mail] ${error instanceof Error ? error.message : String(error)}`); return false; }
+  };
 
   router.post("/auth/register", requireJson, async (req, res) => {
     const body = registration.safeParse(req.body);
     if (!body.success) return void bad(res, 400, "VALIDATION", "Name, email and password are required");
     const { auth } = await getServices();
     try {
-      await auth.register(body.data);
-      const session = await auth.login(body.data.email, body.data.password);
+      const { user, needsVerification } = await auth.register(body.data);
+      if (needsVerification) {
+        const token = await auth.startVerification(user, { ignoreCooldown: true });
+        const sent = token ? await sendMail(user.email, verificationEmail(user.name, `${appBase(req)}/api/v1/auth/verify-email?token=${encodeURIComponent(token)}`)) : false;
+        return void res.status(201).json({ data: { needsVerification: true, emailSent: sent, email: user.email } });
+      }
+      const session = auth.sessionFor(user);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
-      res.status(201).json({ data: { user: session.user } });
+      res.status(201).json({ data: { needsVerification: false, user: session.user } });
     } catch (error) {
       if (sendAuthError(res, error)) return;
       throw error;
     }
+  });
+
+  // The link in the verification email: confirm, then send the person to the sign-in page.
+  router.get("/auth/verify-email", async (req, res) => {
+    const { auth } = await getServices();
+    try { await auth.confirmEmail(typeof req.query.token === "string" ? req.query.token : undefined); res.redirect(302, `${appBase(req)}/login?verified=1`); }
+    catch { res.redirect(302, `${appBase(req)}/login?error=link-expired`); }
+  });
+
+  // Same answer whether or not the address has an account, so this cannot be used to look people up.
+  router.post("/auth/resend-verification", requireJson, async (req, res) => {
+    const body = emailOnly.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Enter your email address");
+    const { auth } = await getServices();
+    const pending = await auth.resendVerification(body.data.email);
+    if (pending) await sendMail(pending.user.email, verificationEmail(pending.user.name, `${appBase(req)}/api/v1/auth/verify-email?token=${encodeURIComponent(pending.token)}`));
+    res.json({ data: { ok: true } });
+  });
+
+  router.post("/auth/forgot-password", requireJson, async (req, res) => {
+    const body = emailOnly.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Enter your email address");
+    const { auth, mailer } = await getServices();
+    if (!mailer) return void bad(res, 503, "EMAIL_OFF", "Password reset by email is not available yet.");
+    const pending = await auth.startPasswordReset(body.data.email);
+    if (pending) await sendMail(pending.user.email, passwordResetEmail(pending.user.name, `${appBase(req)}/reset-password?token=${encodeURIComponent(pending.token)}`));
+    res.json({ data: { ok: true } });
+  });
+
+  router.post("/auth/reset-password", requireJson, async (req, res) => {
+    const body = resetBody.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "A reset link and a new password are required");
+    const { auth } = await getServices();
+    try { await auth.resetPassword(body.data.token, body.data.password); res.json({ data: { ok: true } }); }
+    catch (error) { if (sendAuthError(res, error)) return; throw error; }
+  });
+
+  // People who joined with Google have no password yet; this lets them add one so they can also sign in with email.
+  router.post("/auth/set-password", requireUser, requireJson, async (req, res) => {
+    const body = passwordOnly.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Enter a password");
+    const { auth } = await getServices();
+    try { await auth.setInitialPassword(req.user!.id, body.data.password); res.json({ data: { ok: true } }); }
+    catch (error) { if (sendAuthError(res, error)) return; throw error; }
   });
 
   router.post("/auth/login", requireJson, async (req, res) => {
@@ -81,12 +148,6 @@ export function apiRouter(getServices: () => Promise<Services>) {
   });
 
   // "Continue with Google": a full-page redirect to Google and back. Errors come back to the login page as ?error=…
-  const googleRedirectUri = (req: Request) => {
-    const base = env.appUrl ?? `${String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0]}://${String(req.headers["x-forwarded-host"] ?? req.headers.host)}`;
-    return `${base}/api/v1/auth/google/callback`;
-  };
-  const appBase = (req: Request) => googleRedirectUri(req).replace(/\/api\/v1\/auth\/google\/callback$/, "");
-
   router.get("/auth/google", async (req, res) => {
     const { google, auth } = await getServices();
     if (!google) return void res.redirect(302, `${appBase(req)}/login?error=google-unavailable`);
@@ -110,7 +171,9 @@ export function apiRouter(getServices: () => Promise<Services>) {
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       const home = session.user.role === "staff" ? "/admin/dashboard" : "/dashboard";
       const next = saved.next && (session.user.role === "staff") === saved.next.startsWith("/admin") ? saved.next : home;
-      res.redirect(302, `${appBase(req)}${next}`);
+      // New Google accounts still need a language and a password; the welcome page collects both and then continues to `next`.
+      const welcome = session.onboarding.language || session.onboarding.password;
+      res.redirect(302, `${appBase(req)}${welcome ? `/welcome?next=${encodeURIComponent(next)}` : next}`);
     } catch (error) {
       if (error instanceof AuthError) return void fail(error.status === 403 ? "google-unverified" : "google-conflict");
       console.error(`[google] ${error instanceof Error ? error.message : String(error)}`);
@@ -125,7 +188,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.get("/auth/me", requireUser, async (req, res) => {
     const { auth } = await getServices();
-    res.json({ data: { user: req.user, preferences: await auth.getPreferences(req.user!.id) } });
+    res.json({ data: { user: req.user, ...(await auth.getMe(req.user!.id)) } });
   });
 
   // Language and notification channels are saved on the account, not in one browser (PRD FR-035, FR-036).
@@ -161,6 +224,11 @@ export function apiRouter(getServices: () => Promise<Services>) {
       outcome.body = { ...outcome.body, extraction };
       if (extraction.ok) outcome.body.message = `${outcome.body.message} ${extraction.message}`;
     }
+    // Once the patient has confirmed the bill lines, read the other uploaded records and propose evidence links.
+    if (name === "confirmExtraction" && outcome.body.ok && services.reader) {
+      const reading = await runSupportingRead(services, String(body.data.args[0]));
+      outcome.body = { ...outcome.body, supportingRead: reading };
+    }
     // Return the user's refreshed view so the browser never has to guess what changed.
     const snapshot = await runner.read((state) => visibleSnapshot(structuredClone(state), user));
     res.set("Cache-Control", "no-store");
@@ -193,6 +261,16 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (user.role !== "staff") return void bad(res, 403, "FORBIDDEN", "Only staff can run extraction");
     const services = await getServices();
     const result = await runExtraction(services, String(req.params.id));
+    const snapshot = await services.runner.read((state) => visibleSnapshot(structuredClone(state), user));
+    res.status(result.ok ? 200 : 400).json({ data: { result, snapshot } });
+  });
+
+  // ── automated reading of supporting records: staff can re-run it; matches arrive as reviewable evidence links ──
+  router.post("/cases/:id/read-evidence", requireUser, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "staff") return void bad(res, 403, "FORBIDDEN", "Only staff can run automated reading");
+    const services = await getServices();
+    const result = await runSupportingRead(services, String(req.params.id));
     const snapshot = await services.runner.read((state) => visibleSnapshot(structuredClone(state), user));
     res.status(result.ok ? 200 : 400).json({ data: { result, snapshot } });
   });
@@ -333,4 +411,55 @@ function hasExpectedSignature(data: Buffer, mime: string) {
   if (mime === "application/pdf") return data.subarray(0, 5).toString("latin1") === "%PDF-";
   if (mime === "image/png") return data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   return data[0] === 0xff && data[1] === 0xd8;
+}
+
+const EVENT_FOR_TYPE: Record<string, string> = {
+  "prescription": "prescribed", "pharmacy issue record": "issued", "medication administration record (mar)": "administered",
+  "lab report": "performed", "radiology report": "performed", "operative note": "performed", "operating theatre record": "performed",
+  "session notes/logs": "performed", "transfusion record": "performed", "bed occupancy and transfer logs": "occupied",
+};
+const AUTO_ACCEPT_AT = 0.85;
+
+/**
+ * Reads every uploaded supporting record (anything other than the itemized bill) and links it to the bill lines it
+ * supports. Strong matches are accepted; weaker ones wait as "pending" for an analyst. The model never decides an audit outcome.
+ */
+export async function runSupportingRead(services: Services, caseId: string): Promise<{ ok: boolean; message: string; linked?: number; pending?: number }> {
+  const { reader, runner, files } = services;
+  if (!reader) return { ok: false, message: "Automated reading is not switched on (EXTRACTION_MODE=ai). An analyst can link records by hand." };
+  const view = await runner.read((state) => {
+    const item = state.cases.find((entry) => entry.id === caseId);
+    if (!item) return undefined;
+    return {
+      lines: state.lineItems.filter((line) => line.caseId === caseId).map((line) => ({ id: line.id, description: line.description })),
+      docs: state.documents.filter((doc) => doc.caseId === caseId && (doc.evidenceType ?? "").trim() && (doc.evidenceType ?? "").trim().toLowerCase() !== "itemized bill").map((doc) => ({ id: doc.id, name: doc.name, evidenceType: String(doc.evidenceType), pageCount: doc.pageCount })),
+    };
+  });
+  if (!view) return { ok: false, message: "Case not found" };
+  if (!view.lines.length) return { ok: false, message: "Bill lines must be confirmed before records can be matched to them" };
+  let linked = 0, pending = 0; const notes: string[] = [];
+  for (const doc of view.docs) {
+    const stored = await files.get(doc.id);
+    if (!stored) continue;
+    try {
+      const read = await reader.readSupporting({ documentId: doc.id, name: doc.name, mimeType: stored.mimeType, data: stored.data, evidenceType: doc.evidenceType }, view.lines);
+      if (!read.readable) { notes.push(`${doc.name} could not be read`); continue; }
+      for (const match of read.matches) {
+        if (match.confidence < 0.5) continue;
+        const accepted = match.confidence >= AUTO_ACCEPT_AT;
+        const page = match.page && (!doc.pageCount || match.page <= doc.pageCount) ? match.page : undefined;
+        const outcome = await runner.runAction("addEvidenceLink", [{
+          caseId, lineId: match.lineId, documentId: doc.id, relationship: "supporting", evidenceType: doc.evidenceType,
+          pageNumber: page, recordReference: match.reference ?? (page ? undefined : doc.name), extractedText: match.quote,
+          matchReason: `Read automatically from ${doc.name}${match.reference ? ` (${match.reference})` : ""}; an analyst can reject this match.`,
+          confidence: match.confidence, reviewStatus: accepted ? "accepted" : "pending",
+          serviceEventType: EVENT_FOR_TYPE[doc.evidenceType.trim().toLowerCase()], actor: "Automated reading",
+        }], SYSTEM_USER, { internal: true });
+        if (outcome.body.ok) { if (accepted) linked++; else pending++; }
+      }
+    } catch (error) {
+      notes.push(`${doc.name}: ${error instanceof Error ? error.message.slice(0, 100) : "failed"}`);
+    }
+  }
+  return { ok: true, linked, pending, message: `${linked} record match(es) linked, ${pending} waiting for analyst review${notes.length ? `; ${notes.join("; ")}` : ""}.` };
 }

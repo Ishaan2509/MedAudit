@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "tsx src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "EXTRACTION_MODE=demo GEMINI_API_KEY= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= APP_URL= tsx --test test/*.test.mjs",
+    "test": "EXTRACTION_MODE=demo GEMINI_API_KEY= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= RESEND_API_KEY= EMAIL_FROM= APP_URL= tsx --test test/*.test.mjs",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {

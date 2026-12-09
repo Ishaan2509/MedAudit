@@ -23,6 +23,9 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Public address of the app, e.g. https://medaudit12.vercel.app. Google's redirect URI is APP_URL/api/v1/auth/google/callback. */
   APP_URL: z.preprocess((value) => (value === "" ? undefined : value), z.string().url().optional()),
+  /** Resend (https://resend.com) sends the verification and password-reset emails. EMAIL_FROM must use a domain verified in Resend. */
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
   /** 32-byte key (64 hex characters or base64) that encrypts stored document files with AES-256-GCM. */
   FILE_ENCRYPTION_KEY: z.string().optional(),
 });
@@ -44,6 +47,9 @@ if (parsed.data.NODE_ENV === "production" && parsed.data.STORE === "memory") {
 if (!!parsed.data.GOOGLE_CLIENT_ID !== !!parsed.data.GOOGLE_CLIENT_SECRET) {
   throw new Error("Invalid backend environment: set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither");
 }
+if (parsed.data.RESEND_API_KEY && !parsed.data.EMAIL_FROM) {
+  throw new Error("Invalid backend environment: EMAIL_FROM is required with RESEND_API_KEY (for example \"MedAudit <hello@yourdomain.com>\")");
+}
 if (parsed.data.EXTRACTION_MODE === "ai" && (!parsed.data.GEMINI_API_KEY || !parsed.data.GEMINI_MODEL)) {
   throw new Error("Invalid backend environment: GEMINI_API_KEY and GEMINI_MODEL are required when EXTRACTION_MODE=ai");
 }
@@ -62,6 +68,7 @@ export const env = {
   cookieSecure: parsed.data.COOKIE_SECURE ? parsed.data.COOKIE_SECURE === "true" : parsed.data.NODE_ENV === "production",
   corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
   fileEncryptionKey: parseKey(parsed.data.FILE_ENCRYPTION_KEY),
+  emailEnabled: !!parsed.data.RESEND_API_KEY,
   googleEnabled: !!parsed.data.GOOGLE_CLIENT_ID && !!parsed.data.GOOGLE_CLIENT_SECRET,
   appUrl: (parsed.data.APP_URL as string | undefined)?.replace(/\/+$/, ""),
 };

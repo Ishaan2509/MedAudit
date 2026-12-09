@@ -1,11 +1,28 @@
 import mongoose from "mongoose";
 import type { Role } from "../../../src/lib/actions-meta.ts";
 
-export interface UserPreferences { language: "English" | "Hindi"; email: boolean }
+/** Lower-cases, and for Gmail / Googlemail removes dots and "+tags" (they all deliver to the same mailbox). */
+export function emailKeyOf(raw: string) {
+  const email = raw.trim().toLowerCase();
+  const at = email.lastIndexOf("@");
+  if (at < 1) return email;
+  const local = email.slice(0, at), domain = email.slice(at + 1);
+  if (domain === "gmail.com" || domain === "googlemail.com") return `${local.split("+")[0].replace(/\./g, "")}@gmail.com`;
+  return email;
+}
+
+/** `language` stays unset until the person picks one on first sign-in. */
+export interface UserPreferences { language?: "English" | "Hindi"; email: boolean }
 export interface UserRecord {
   id: string; name: string; role: Role;
   /** Lower-case; the account's sign-in identity. */
   email: string;
+  /** The address with provider aliases folded together (Gmail ignores dots and "+tags"), so one mailbox is one account. */
+  emailKey?: string;
+  /** False until the person opens the link we email. Accounts created before verification existed have no value and count as verified. */
+  emailVerified?: boolean;
+  /** When we last sent a verification / reset link, to stop people (or bots) flooding one mailbox. */
+  verificationSentAt?: number; resetSentAt?: number;
   /** Absent for accounts that only sign in with Google. */
   passwordHash?: string;
   /** Google's stable account id ("sub"), set the first time the person signs in with Google. */
@@ -26,10 +43,10 @@ export interface UserStore {
 
 export class MemoryUserStore implements UserStore {
   private users = new Map<string, UserRecord>();
-  async findByEmail(email: string) { return [...this.users.values()].find((u) => u.email === email); }
+  async findByEmail(key: string) { return [...this.users.values()].find((u) => u.emailKey === key || u.email === key); }
   async findByGoogleSub(sub: string) { return [...this.users.values()].find((u) => u.googleSub === sub); }
   async findById(id: string) { return this.users.get(id); }
-  async create(user: UserRecord) { if (await this.findByEmail(user.email) || this.users.has(user.id)) return false; this.users.set(user.id, { ...user }); return true; }
+  async create(user: UserRecord) { if (await this.findByEmail(user.emailKey ?? user.email) || this.users.has(user.id)) return false; this.users.set(user.id, { ...user }); return true; }
   async update(id: string, patch: Partial<UserRecord>) {
     const user = this.users.get(id) as unknown as Record<string, unknown> | undefined;
     if (!user) return;
@@ -39,7 +56,7 @@ export class MemoryUserStore implements UserStore {
 }
 
 const userSchema = new mongoose.Schema({
-  _id: String, name: String, role: String, email: String, passwordHash: String, googleSub: String,
+  _id: String, name: String, role: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
   failedAttempts: Number, lockedUntil: Number, createdAt: Number,
   preferences: { language: String, email: Boolean },
 }, { versionKey: false, autoIndex: false });
@@ -61,11 +78,16 @@ export class MongoUserStore implements UserStore {
     this.ready ??= (async () => {
       await UserModel.collection.dropIndex("mobile_1").catch(() => undefined);
       await UserModel.collection.createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } });
+      // Accounts made before aliases were folded together get their key now, so they cannot be duplicated.
+      const legacy = await UserModel.find({ emailKey: { $exists: false }, email: { $type: "string" } }, { email: 1 }).lean();
+      for (const doc of legacy as Array<{ _id: string; email: string }>) await UserModel.updateOne({ _id: doc._id }, { $set: { emailKey: emailKeyOf(doc.email) } });
+      await UserModel.collection.createIndex({ emailKey: 1 }, { unique: true, partialFilterExpression: { emailKey: { $type: "string" } } })
+        .catch((error: unknown) => console.error(`[users] could not create the unique emailKey index (two accounts may share a mailbox): ${error instanceof Error ? error.message : String(error)}`));
       await UserModel.collection.createIndex({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } });
     })().catch((error: unknown) => { this.ready = undefined; throw error; });
     return this.ready;
   }
-  async findByEmail(email: string) { return toRecord(await UserModel.findOne({ email }).lean()); }
+  async findByEmail(key: string) { return toRecord(await UserModel.findOne({ $or: [{ emailKey: key }, { email: key }] }).lean()); }
   async findByGoogleSub(sub: string) { return toRecord(await UserModel.findOne({ googleSub: sub }).lean()); }
   async findById(id: string) { return toRecord(await UserModel.findById(id).lean()); }
   async create(user: UserRecord) {

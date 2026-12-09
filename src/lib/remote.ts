@@ -2,14 +2,16 @@
 // Browser side of the API adapter (NEXT_PUBLIC_DATA_ADAPTER=api). The server owns all data and enforces every rule;
 // the browser only holds a read-only copy of what the signed-in user may see, so the existing pages keep working.
 import { EMPTY_SNAPSHOT, configureEngine, getSnapshot, setSnapshot, type ActionResult, type StoreSnapshot } from "./engine/store-core.ts";
+import { useSyncExternalStore } from "react";
 import { setSession, type Session } from "./session.ts";
+import { setLanguage, type Language } from "./i18n-store.ts";
 
 export const API_MODE = process.env.NEXT_PUBLIC_DATA_ADAPTER === "api";
 const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 
 interface ApiUser { id: string; name: string; role: "patient" | "staff" }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
-export interface RemoteReply<T> { status: number; data?: T; message?: string }
+export interface RemoteReply<T> { status: number; data?: T; message?: string; code?: string }
 
 const toSession = (user: ApiUser): Session => ({ role: user.role, name: user.name, userId: user.id });
 
@@ -18,7 +20,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<RemoteR
     const response = await fetch(`${BASE}${path}`, { credentials: "include", ...init, headers: { ...(init.body && !(init.body instanceof Blob) && !(init.body instanceof ArrayBuffer) ? { "Content-Type": "application/json" } : {}), ...init.headers } });
     const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
     if (response.status === 401) { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
-    return { status: response.status, data: payload.data, message: payload.error?.message };
+    return { status: response.status, data: payload.data, message: payload.error?.message, code: payload.error?.code };
   } catch {
     return { status: 0, message: "Could not reach the server. Check your connection and try again." };
   }
@@ -27,9 +29,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<RemoteR
 /** Call once at startup: restores the browser session from the server cookie and loads the user's data. */
 export async function initializeRemote() {
   configureEngine({ persistLocal: false });
-  const me = await request<{ user: ApiUser }>("/auth/me");
-  if (me.status === 200 && me.data) { setSession(toSession(me.data.user)); await refreshRemoteState(); }
+  const me = await request<MeReply>("/auth/me");
+  if (me.status === 200 && me.data) { applyMe(me.data); setSession(toSession(me.data.user)); await refreshRemoteState(); }
   else { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
+}
+
+/** What the person still has to do after signing in: pick a language, and (Google sign-ups) add a password. */
+export interface Onboarding { language: boolean; password: boolean }
+interface MeReply { user: ApiUser; preferences: Preferences; onboarding: Onboarding }
+let onboardingState: Onboarding | null = null;
+const onboardingListeners = new Set<() => void>();
+function setOnboarding(next: Onboarding | null) { onboardingState = next; onboardingListeners.forEach((listener) => listener()); }
+function applyMe(me: MeReply) {
+  setOnboarding(me.onboarding);
+  if (me.preferences?.language) setLanguage(me.preferences.language);
+}
+export function useOnboarding(): Onboarding | null { return useSyncExternalStore(subscribeOnboarding, getOnboarding, () => null); }
+export function getOnboarding() { return onboardingState; }
+export function subscribeOnboarding(listener: () => void) { onboardingListeners.add(listener); return () => { onboardingListeners.delete(listener); }; }
+/** Re-reads the account after a sign-in (or after onboarding is completed). */
+export async function refreshMe(): Promise<boolean> {
+  const me = await request<MeReply>("/auth/me");
+  if (me.status === 200 && me.data) { applyMe(me.data); return true; }
+  return false;
 }
 
 export async function refreshRemoteState() {
@@ -38,18 +60,18 @@ export async function refreshRemoteState() {
   return reply.status === 200;
 }
 
-export async function signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string; code?: string }> {
   const reply = await request<{ user: ApiUser }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-  if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed" };
+  if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed", code: reply.code };
   setSession(toSession(reply.data.user));
-  await refreshRemoteState();
+  await Promise.all([refreshRemoteState(), refreshMe()]);
   return { ok: true };
 }
 
-export interface AuthOptions { google: boolean; extractionMode: "demo" | "ai" | "manual" }
+export interface AuthOptions { google: boolean; email: boolean; extractionMode: "demo" | "ai" | "manual" }
 export async function getAuthOptions(): Promise<AuthOptions> {
   const reply = await request<AuthOptions>("/auth/options");
-  return reply.data ?? { google: false, extractionMode: "demo" };
+  return reply.data ?? { google: false, email: false, extractionMode: "demo" };
 }
 
 /** Full-page address that starts "Continue with Google"; the server sends the browser back to `next` afterwards. */
@@ -58,14 +80,31 @@ export function googleSignInUrl(next?: string | null) {
   return `${BASE}/auth/google${safe ? `?next=${encodeURIComponent(safe)}` : ""}`;
 }
 
-export interface Preferences { language: "English" | "Hindi"; email: boolean }
+export interface Preferences { language?: Language; email: boolean }
 export async function getPreferences(): Promise<Preferences | undefined> {
   const reply = await request<{ preferences: Preferences }>("/auth/me");
   return reply.data?.preferences;
 }
-export async function savePreferences(preferences: Preferences): Promise<boolean> {
+export async function savePreferences(preferences: Preferences & { language: Language }): Promise<boolean> {
   const reply = await request("/auth/me/preferences", { method: "PUT", body: JSON.stringify(preferences) });
+  if (reply.status === 200) { setLanguage(preferences.language); await refreshMe(); }
   return reply.status === 200;
+}
+
+/** Google sign-ups (and anyone without a password) add one so they can also sign in with email and password. */
+export async function setInitialPassword(password: string): Promise<{ ok: boolean; message?: string }> {
+  const reply = await request("/auth/set-password", { method: "POST", body: JSON.stringify({ password }) });
+  if (reply.status === 200) await refreshMe();
+  return { ok: reply.status === 200, message: reply.message };
+}
+export async function resendVerification(email: string) { return (await request("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) })).status === 200; }
+export async function forgotPassword(email: string): Promise<{ ok: boolean; message?: string }> {
+  const reply = await request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+  return { ok: reply.status === 200, message: reply.message };
+}
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean; message?: string }> {
+  const reply = await request("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) });
+  return { ok: reply.status === 200, message: reply.message };
 }
 
 /** Shares one case with another MedAudit account (PRD FR-004). The server looks the account up by email. */
@@ -95,16 +134,19 @@ export async function verifyAuditChain(): Promise<AuditChainReport | undefined> 
   return reply.data;
 }
 
-export async function register(name: string, email: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  const reply = await request<{ user: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
-  if (reply.status !== 201 || !reply.data) return { ok: false, message: reply.message ?? "Could not create the account" };
-  setSession(toSession(reply.data.user));
-  await refreshRemoteState();
-  return { ok: true };
+export type RegisterResult = { ok: true; needsVerification: false } | { ok: true; needsVerification: true; emailSent: boolean } | { ok: false; message: string; code?: string };
+export async function register(name: string, email: string, password: string): Promise<RegisterResult> {
+  const reply = await request<{ needsVerification: boolean; emailSent?: boolean; user?: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
+  if (reply.status !== 201 || !reply.data) return { ok: false, message: reply.message ?? "Could not create the account", code: reply.code };
+  if (reply.data.needsVerification) return { ok: true, needsVerification: true, emailSent: !!reply.data.emailSent };
+  if (reply.data.user) setSession(toSession(reply.data.user));
+  await Promise.all([refreshRemoteState(), refreshMe()]);
+  return { ok: true, needsVerification: false };
 }
 
 export async function signOut() {
   await request("/auth/logout", { method: "POST" });
+  setOnboarding(null);
   setSession(null);
   setSnapshot(structuredClone(EMPTY_SNAPSHOT));
 }

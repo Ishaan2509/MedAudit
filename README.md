@@ -6,7 +6,7 @@ This repository contains the MedAudit MVP: the Next.js app (patient + internal s
 
 The patient and internal interfaces exercise case intake, mock extraction confirmation, evidence review, analyst decisions, quality review, report approval, patient next actions, and draft-letter approval. The audit rules engine is deliberately conservative and has automated tests around evidence linkage, arithmetic checks, duplicate candidates, documentation gaps, medicine-event reconciliation, reference applicability and bill versions.
 
-**Important boundary:** with `EXTRACTION_MODE=demo` (the default) accepting a case generates clearly labelled synthetic bill lines based on the declared bill total. Those rows are fixtures for exercising the workflow, not evidence read from the uploaded bill. Set `EXTRACTION_MODE=ai` (Gemini reads the itemized bill) or `EXTRACTION_MODE=manual` (an analyst types the lines on the intake page) for real cases; either way the patient confirms every line before any check runs.
+**Important boundary:** with `EXTRACTION_MODE=demo` (the default) accepting a case generates clearly labelled synthetic bill lines based on the declared bill total. Those rows are fixtures for exercising the workflow, not evidence read from the uploaded bill. Set `EXTRACTION_MODE=ai` (Gemini reads the itemized bill) or `EXTRACTION_MODE=manual` (an analyst types the lines on the intake page) for real cases; either way the patient confirms every line before any check runs. With `ai`, once the patient confirms the lines, the other uploaded records (lab and radiology reports, prescriptions, discharge summaries, pharmacy and OT records) are also read and matched to bill lines as reviewable evidence links (confidence ≥ 0.85 accepted, 0.5–0.85 left pending for an analyst); staff can re-run it with `POST /cases/:id/read-evidence`. The prompts handle Indian bill conventions (department headers, GST/MRP/batch columns, advances, lakh/crore grouping, Hindi text, phone photos).
 
 ### PRD MVP features added (Dec 2026)
 
@@ -166,3 +166,13 @@ npm run build
 ```
 
 The original frontend tests rely on the React runtime as well as Node's native TypeScript stripping. A complete frontend install is required before running the whole test suite.
+
+
+## Accounts, email and language
+
+- **Email (Resend).** Set `RESEND_API_KEY`, `EMAIL_FROM` (an address on a domain you have verified in Resend) and `APP_URL`. Sign-up then sends a verification link (24 h) and "forgot password" sends a reset link (1 h, single use). Without these the app still works, but email accounts cannot be verified or reset.
+- **One account per email.** Emails are matched case-insensitively with Gmail dot/plus/googlemail folding, backed by a unique database index. Signing in with Google using an email that already has an account links to it instead of creating another.
+- **Google sign-ups** are asked to set a password so they can also sign in with email and password.
+- **First sign-in** asks for a preferred language (English or हिन्दी); it can be changed any time under Profile → Settings. The Hindi interface translates the whole app at runtime from a phrase book in `src/lib/i18n/`; text without a translation stays in English.
+- **Privacy policy** lives at `/privacy`; set `NEXT_PUBLIC_PRIVACY_EMAIL` to the contact address you want shown. Review it with a lawyer before launch.
+- Set `FILE_ENCRYPTION_KEY` in production, otherwise uploads are not encrypted at rest.

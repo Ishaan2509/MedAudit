@@ -2,17 +2,18 @@ import { env } from "./config/env.js";
 import { connectDatabase } from "./config/database.js";
 import { EngineRunner } from "./services/engine-runner.js";
 import { AuthService } from "./services/auth.js";
+import { ResendMailer, type Mailer } from "./services/mailer.js";
 import { EncryptedFileStore, MemoryFileStore, MemoryStateStore, MongoFileStore, MongoStateStore, type FileStore, type StateStore } from "./store/state-store.js";
 import { GoogleOAuthClient, type GoogleClient } from "./services/google.js";
-import { GeminiBillExtractor, type BillExtractor } from "./services/extraction.js";
+import { GeminiBillExtractor, GeminiSupportingReader, type BillExtractor, type SupportingReader } from "./services/extraction.js";
 import { MemoryUserStore, MongoUserStore, type UserStore } from "./store/user-store.js";
 
-export interface Services { runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; extractor?: BillExtractor; extractionMode: "demo" | "ai" | "manual" }
+export interface Services { runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
   /** Tests inject fakes; production builds them from the environment. */
-  google?: GoogleClient | null; extractor?: BillExtractor | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
+  google?: GoogleClient | null; mailer?: Mailer | null; extractor?: BillExtractor | null; reader?: SupportingReader | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
 }
 
 export function buildServices(options: BuildOptions = {}): Services {
@@ -26,7 +27,9 @@ export function buildServices(options: BuildOptions = {}): Services {
   const extractor = options.extractor === undefined ? (extractionMode === "ai" ? new GeminiBillExtractor() : undefined) : options.extractor ?? undefined;
   const runner = new EngineRunner(state, { maxUploadBytes: options.maxUploadBytes ?? env.maxUploadBytes, seedDemoData: options.seedDemoData ?? env.seedDemoData, demoExtraction: extractionMode === "demo" });
   const google = options.google === undefined ? (env.googleEnabled ? new GoogleOAuthClient(env.GOOGLE_CLIENT_ID!, env.GOOGLE_CLIENT_SECRET!) : undefined) : options.google ?? undefined;
-  return { runner, auth: new AuthService(users, env.jwtSecret), files, state, users, google, extractor, extractionMode };
+  const mailer = options.mailer === undefined ? (env.emailEnabled ? new ResendMailer(env.RESEND_API_KEY!, env.EMAIL_FROM!) : undefined) : options.mailer ?? undefined;
+  const reader = options.reader === undefined ? (extractionMode === "ai" ? new GeminiSupportingReader() : undefined) : options.reader ?? undefined;
+  return { runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, extractionMode };
 }
 
 let shared: Promise<Services> | undefined;

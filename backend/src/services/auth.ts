@@ -1,19 +1,23 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { AuthUser, Role } from "../../../src/lib/actions-meta.ts";
-import type { UserPreferences, UserRecord, UserStore } from "../store/user-store.js";
+import { emailKeyOf, type UserPreferences, type UserRecord, type UserStore } from "../store/user-store.js";
 import type { GoogleProfile } from "./google.js";
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
+const VERIFY_TTL_SECONDS = 24 * 60 * 60;
+const RESET_TTL_SECONDS = 60 * 60;
+/** Minimum gap between two emails of the same kind to the same account. */
+const EMAIL_COOLDOWN_MS = 60 * 1000;
 // Compare against a dummy hash for unknown emails so response time does not reveal whether an account exists.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export class AuthError extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
+  constructor(public readonly status: number, message: string, public readonly code = "AUTH") { super(message); }
 }
 
 export const normaliseEmail = (raw: string) => raw.trim().toLowerCase();
@@ -25,23 +29,36 @@ export const maskEmail = (email: string | undefined) => {
   return `${local.slice(0, 2)}•••@${domain}`;
 };
 const publicUser = (u: UserRecord): AuthUser => ({ id: u.id, name: u.name, role: u.role });
+const keyOf = (u: UserRecord) => u.emailKey ?? emailKeyOf(u.email);
+const fingerprint = (hash: string | undefined) => createHash("sha256").update(hash ?? "").digest("hex").slice(0, 16);
+const BAD_LINK = "This link has expired or is not valid. Request a new one.";
+
+export interface Onboarding { language: boolean; password: boolean }
 
 export class AuthService {
-  constructor(private readonly users: UserStore, private readonly secret: string) {}
+  constructor(private readonly users: UserStore, private readonly secret: string, private readonly options: { emailEnabled?: boolean } = {}) {}
+  get emailEnabled() { return !!this.options.emailEnabled; }
 
-  /** Self-registration creates patients only. Staff accounts are provisioned by an administrator. */
-  async register(input: { name: string; email: string; password: string }): Promise<AuthUser> {
+  /**
+   * Self-registration creates patients only. Staff accounts are provisioned by an administrator.
+   * When email is configured the account must confirm its address before it can sign in.
+   */
+  async register(input: { name: string; email: string; password: string }): Promise<{ user: UserRecord; needsVerification: boolean }> {
     const email = normaliseEmail(input.email);
     if (!isEmail(email)) throw new AuthError(400, "Enter a valid email address");
     if (input.name.trim().length < 2) throw new AuthError(400, "Enter your full name");
     if (input.password.length < 8) throw new AuthError(400, "Password must be at least 8 characters");
-    const record: UserRecord = { id: `user-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "patient", email, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now() };
-    if (!(await this.users.create(record))) throw new AuthError(409, "An account with this email already exists. Sign in instead.");
-    return publicUser(record);
+    const needsVerification = this.emailEnabled;
+    const record: UserRecord = {
+      id: `user-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "patient", email, emailKey: emailKeyOf(email),
+      emailVerified: !needsVerification, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now(),
+    };
+    if (!(await this.users.create(record))) throw new AuthError(409, "An account with this email already exists. Sign in instead, or use “Continue with Google” if that is how you signed up.", "EMAIL_TAKEN");
+    return { user: record, needsVerification };
   }
 
   async login(emailRaw: string, password: string): Promise<{ user: AuthUser; token: string }> {
-    const user = await this.users.findByEmail(normaliseEmail(emailRaw));
+    const user = await this.users.findByEmail(emailKeyOf(emailRaw));
     if (user?.lockedUntil && user.lockedUntil > Date.now()) throw new AuthError(429, "Too many failed attempts. Try again in a few minutes.");
     // Google-only accounts have no password, so the comparison always fails for them (with the same timing).
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
@@ -52,37 +69,113 @@ export class AuthService {
       }
       throw new AuthError(401, "Email or password is incorrect. If you signed up with Google, use “Continue with Google”.");
     }
+    if (user.emailVerified === false) throw new AuthError(403, "Confirm your email address first. We emailed you a link; check your inbox and spam folder.", "EMAIL_NOT_VERIFIED");
     if (user.failedAttempts || user.lockedUntil) await this.users.update(user.id, { failedAttempts: 0, lockedUntil: undefined });
     return { user: publicUser(user), token: this.sign(user) };
   }
 
+  // ── email links: stateless signed tokens, one purpose each ──
+  private signPurpose(purpose: "verify" | "reset", claims: Record<string, string>, ttl: number) {
+    return jwt.sign({ p: purpose, ...claims }, this.secret, { expiresIn: ttl, algorithm: "HS256" });
+  }
+  private readPurpose(token: string | undefined, purpose: "verify" | "reset") {
+    if (!token) return undefined;
+    try {
+      const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
+      return typeof payload === "object" && payload.p === purpose ? payload as Record<string, string> : undefined;
+    } catch { return undefined; }
+  }
+
+  /** A fresh verification link for this account, or undefined when none should be sent (already verified, no password, or sent a moment ago). */
+  async startVerification(user: UserRecord, options: { ignoreCooldown?: boolean } = {}): Promise<string | undefined> {
+    if (user.emailVerified !== false) return undefined;
+    if (!options.ignoreCooldown && user.verificationSentAt && Date.now() - user.verificationSentAt < EMAIL_COOLDOWN_MS) return undefined;
+    await this.users.update(user.id, { verificationSentAt: Date.now() });
+    return this.signPurpose("verify", { u: user.id, k: keyOf(user) }, VERIFY_TTL_SECONDS);
+  }
+  async resendVerification(emailRaw: string): Promise<{ user: UserRecord; token: string } | undefined> {
+    const user = await this.users.findByEmail(emailKeyOf(emailRaw));
+    const token = user ? await this.startVerification(user) : undefined;
+    return user && token ? { user, token } : undefined;
+  }
+  async confirmEmail(token: string | undefined): Promise<AuthUser> {
+    const claims = this.readPurpose(token, "verify");
+    const user = claims?.u ? await this.users.findById(claims.u) : undefined;
+    if (!claims || !user || claims.k !== keyOf(user)) throw new AuthError(400, BAD_LINK, "BAD_LINK");
+    if (user.emailVerified === false) await this.users.update(user.id, { emailVerified: true });
+    return publicUser(user);
+  }
+
+  /** A password-reset link for the account with this email, if any (callers answer identically either way). */
+  async startPasswordReset(emailRaw: string): Promise<{ user: UserRecord; token: string } | undefined> {
+    const user = await this.users.findByEmail(emailKeyOf(emailRaw));
+    if (!user) return undefined;
+    if (user.resetSentAt && Date.now() - user.resetSentAt < EMAIL_COOLDOWN_MS) return undefined;
+    await this.users.update(user.id, { resetSentAt: Date.now() });
+    return { user, token: this.signPurpose("reset", { u: user.id, f: fingerprint(user.passwordHash) }, RESET_TTL_SECONDS) };
+  }
+  /** The link carries a fingerprint of the current password, so it stops working once used. Following it also proves the mailbox is theirs. */
+  async resetPassword(token: string | undefined, password: string) {
+    const claims = this.readPurpose(token, "reset");
+    const user = claims?.u ? await this.users.findById(claims.u) : undefined;
+    if (!claims || !user || claims.f !== fingerprint(user.passwordHash)) throw new AuthError(400, BAD_LINK, "BAD_LINK");
+    this.checkNewPassword(password, user.role);
+    await this.users.update(user.id, { passwordHash: await bcrypt.hash(password, 10), emailVerified: true, failedAttempts: 0, lockedUntil: undefined });
+  }
+  private checkNewPassword(password: string, role: Role) {
+    const min = role === "staff" ? 12 : 8;
+    if (password.length < min) throw new AuthError(400, `Password must be at least ${min} characters`);
+    if (password.length > 200) throw new AuthError(400, "Password is too long");
+  }
+  /** For people who signed up with Google and have no password yet. Changing an existing password goes through the reset email. */
+  async setInitialPassword(userId: string, password: string) {
+    const user = await this.users.findById(userId);
+    if (!user) throw new AuthError(404, "Account not found");
+    if (user.passwordHash) throw new AuthError(409, "This account already has a password. Use “Forgot password” to change it.");
+    this.checkNewPassword(password, user.role);
+    await this.users.update(user.id, { passwordHash: await bcrypt.hash(password, 10) });
+  }
+
   /**
-   * Signs in with a Google account. Google must have verified the email. An existing account with the same email is
-   * linked to the Google account; otherwise a new patient account is created (staff accounts are never created here).
+   * Signs in with a Google account. Google must have verified the email. One email is one account: an existing account
+   * with the same mailbox is linked to the Google identity, otherwise a new patient account is created (never staff).
    */
-  async signInWithGoogle(profile: GoogleProfile): Promise<{ user: AuthUser; token: string; created: boolean }> {
+  async signInWithGoogle(profile: GoogleProfile): Promise<{ user: AuthUser; token: string; created: boolean; onboarding: Onboarding }> {
     if (!profile.emailVerified) throw new AuthError(403, "Your Google account's email address is not verified");
     const email = normaliseEmail(profile.email);
     if (!isEmail(email)) throw new AuthError(403, "Your Google account has no usable email address");
+    const finish = (record: UserRecord, created: boolean) => ({ user: publicUser(record), token: this.sign(record), created, onboarding: this.onboardingFor(record) });
     const linked = await this.users.findByGoogleSub(profile.sub);
-    if (linked) return { user: publicUser(linked), token: this.sign(linked), created: false };
-    const existing = await this.users.findByEmail(email);
-    if (existing) {
+    if (linked) return finish(linked, false);
+    const key = emailKeyOf(email);
+    const link = async (existing: UserRecord) => {
       if (existing.googleSub && existing.googleSub !== profile.sub) throw new AuthError(409, "This email is already linked to a different Google account");
-      await this.users.update(existing.id, { googleSub: profile.sub, failedAttempts: 0, lockedUntil: undefined });
-      return { user: publicUser(existing), token: this.sign(existing), created: false };
-    }
-    const record: UserRecord = { id: `user-${randomUUID().slice(0, 8)}`, name: profile.name.trim().slice(0, 100) || email.split("@")[0], role: "patient", email, googleSub: profile.sub, failedAttempts: 0, createdAt: Date.now() };
-    if (!(await this.users.create(record))) throw new AuthError(409, "Could not create the account. Try signing in again.");
-    return { user: publicUser(record), token: this.sign(record), created: true };
+      const patch: Partial<UserRecord> = { googleSub: profile.sub, emailVerified: true, emailKey: key, failedAttempts: 0, lockedUntil: undefined };
+      // A password set on a never-verified account may belong to someone who does not own the mailbox: drop it. The real owner just proved the mailbox with Google.
+      if (existing.emailVerified === false) patch.passwordHash = undefined;
+      await this.users.update(existing.id, patch);
+      return finish({ ...existing, ...patch } as UserRecord, false);
+    };
+    const existing = await this.users.findByEmail(key);
+    if (existing) return link(existing);
+    const record: UserRecord = { id: `user-${randomUUID().slice(0, 8)}`, name: profile.name.trim().slice(0, 100) || email.split("@")[0], role: "patient", email, emailKey: key, emailVerified: true, googleSub: profile.sub, failedAttempts: 0, createdAt: Date.now() };
+    if (await this.users.create(record)) return finish(record, true);
+    // Lost a race with another request creating the same account: use the one that won.
+    const winner = (await this.users.findByGoogleSub(profile.sub)) ?? (await this.users.findByEmail(key));
+    if (winner) return winner.googleSub === profile.sub ? finish(winner, false) : link(winner);
+    throw new AuthError(409, "Could not create the account. Try signing in again.");
   }
 
-  async findUserByEmail(emailRaw: string) { return this.users.findByEmail(normaliseEmail(emailRaw)); }
+  async findUserByEmail(emailRaw: string) { return this.users.findByEmail(emailKeyOf(emailRaw)); }
   sessionFor(user: UserRecord) { return { user: publicUser(user), token: this.sign(user) }; }
 
-  async getPreferences(userId: string): Promise<UserPreferences> {
+  /** What the person still has to do after their first sign-in (patients only): pick a language, and set a password if they came through Google. */
+  onboardingFor(user: UserRecord): Onboarding {
+    return user.role === "patient" ? { language: !user.preferences?.language, password: !user.passwordHash } : { language: false, password: false };
+  }
+  async getMe(userId: string): Promise<{ preferences: UserPreferences; onboarding: Onboarding }> {
     const user = await this.users.findById(userId);
-    return { language: user?.preferences?.language ?? "English", email: user?.preferences?.email ?? true };
+    return { preferences: { language: user?.preferences?.language, email: user?.preferences?.email ?? true }, onboarding: user ? this.onboardingFor(user) : { language: false, password: false } };
   }
   async setPreferences(userId: string, preferences: UserPreferences) { await this.users.update(userId, { preferences }); }
 
@@ -104,7 +197,7 @@ export class AuthService {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
-      // Only session tokens (a bare "sub") are accepted; other signed tokens (e.g. the Google sign-in state) are not.
+      // Only session tokens (a bare "sub") are accepted; other signed tokens (Google state, email links) are not.
       const id = typeof payload === "object" && typeof payload.sub === "string" && Object.keys(payload).every((key) => ["sub", "iat", "exp"].includes(key)) ? payload.sub : undefined;
       const user = id ? await this.users.findById(id) : undefined;
       return user ? publicUser(user) : undefined;
@@ -133,8 +226,8 @@ export class AuthService {
     const passwordHash = await bcrypt.hash("Demo@12345", 10);
     for (const user of demo) {
       const existing = await this.users.findById(user.id);
-      if (!existing) await this.users.create({ ...user, passwordHash, failedAttempts: 0, createdAt: Date.now() });
-      else if (!existing.email) await this.users.update(user.id, { email: user.email });
+      if (!existing) await this.users.create({ ...user, emailKey: emailKeyOf(user.email), emailVerified: true, passwordHash, preferences: { language: "English", email: true }, failedAttempts: 0, createdAt: Date.now() });
+      else if (!existing.email) await this.users.update(user.id, { email: user.email, emailKey: emailKeyOf(user.email), emailVerified: true });
     }
   }
 
@@ -143,7 +236,7 @@ export class AuthService {
     const email = normaliseEmail(input.email);
     if (!isEmail(email)) throw new AuthError(400, "Enter a valid email address");
     if (input.password.length < 12) throw new AuthError(400, "Staff passwords must be at least 12 characters");
-    const record: UserRecord = { id: input.id ?? `staff-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "staff", email, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now() };
+    const record: UserRecord = { id: input.id ?? `staff-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "staff", email, emailKey: emailKeyOf(email), emailVerified: true, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now() };
     if (!(await this.users.create(record))) throw new AuthError(409, "An account with this email already exists");
     return publicUser(record);
   }

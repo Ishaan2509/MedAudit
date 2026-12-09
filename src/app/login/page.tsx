@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { DEMO_PATIENT, DEMO_REVIEWER, DEMO_STAFF, getSession, setSession } from "@/lib/session";
-import { API_MODE, getAuthOptions, googleSignInUrl, register, signIn, type AuthOptions } from "@/lib/remote";
+import Link from "next/link";
+import { API_MODE, getAuthOptions, googleSignInUrl, register, resendVerification, signIn, type AuthOptions } from "@/lib/remote";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +18,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   "google-unverified": "Your Google account's email address is not verified. Verify it with Google, or use email and password.",
   "google-conflict": "This email is already linked to a different Google account.",
   "google-failed": "Google sign-in did not complete. Please try again.",
+  "link-expired": "That email link has expired or was already used. Sign in, and we can send a new one.",
 };
 
 export default function LoginPage() {
@@ -42,12 +44,15 @@ function LoginForm() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(API_MODE && searchParams.get("mode") === "signup");
   const [busy, setBusy] = useState(false);
+  // After sign-up (or a sign-in attempt before confirming) the address we emailed, so the person can ask for another link.
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [options, setOptions] = useState<AuthOptions | null>(null);
   const showDemoLogins = !API_MODE || process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === "true";
   useEffect(() => { if (API_MODE) void getAuthOptions().then(setOptions); }, []);
   useEffect(() => {
     const error = searchParams.get("error");
     if (error && GOOGLE_ERRORS[error]) toast.error(GOOGLE_ERRORS[error]);
+    if (searchParams.get("verified")) toast.success("Email confirmed. You can sign in now.");
   }, [searchParams]);
   const landAfterSignIn = () => {
     const role = getSession()?.role ?? "patient";
@@ -66,9 +71,23 @@ function LoginForm() {
     setBusy(true);
     const result = creating ? await register(name, email.trim(), password) : await signIn(email.trim(), password);
     setBusy(false);
-    if (!result.ok) { toast.error(result.message); return; }
+    if (!result.ok) {
+      if ("code" in result && result.code === "EMAIL_NOT_VERIFIED") setPendingEmail(email.trim());
+      toast.error(result.message);
+      return;
+    }
+    if ("emailSent" in result) {
+      setPendingEmail(email.trim()); setCreating(false); setPassword("");
+      toast.success(result.emailSent ? "Account created. Check your email to confirm it." : "Account created, but we could not send the email. Use “Resend” below.");
+      return;
+    }
     toast.success(creating ? "Account created" : "Signed in");
     landAfterSignIn();
+  };
+  const resend = async () => {
+    if (!pendingEmail) return;
+    await resendVerification(pendingEmail);
+    toast.success("If that address still needs confirming, a new link is on its way. Links can be requested once a minute.");
   };
   const apiDemo = async (demoEmail: string) => {
     setBusy(true); const result = await signIn(demoEmail, "Demo@12345"); setBusy(false);
@@ -92,6 +111,11 @@ function LoginForm() {
           <div className="mb-10 flex items-center gap-3 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">M</span><span className="font-serif text-xl font-bold text-[#164d40]">MedAudit</span></div>
           <h2 className="font-serif text-3xl text-[#164d40]">{creating ? "Create your account" : "Welcome back"}</h2>
           <p className="mt-2 text-sm text-[#718079]">{creating ? "Patients can register here. Internal staff accounts are created by an administrator." : "Sign in to continue to your cases."}</p>
+          {pendingEmail ? <div className="mt-6 rounded-xl border border-[#cfe5da] bg-[#f0f8f4] p-4 text-sm leading-6 text-[#34554a]" role="status">
+            <p className="font-semibold text-[#164d40]">Confirm your email</p>
+            <p className="mt-1">We sent a link to <b>{pendingEmail}</b>. Open it to finish setting up your account, then sign in here. Check your spam folder if it does not arrive.</p>
+            <button type="button" onClick={() => void resend()} className="mt-2 text-sm font-semibold text-[#1e7a5f] underline">Resend the email</button>
+          </div> : null}
           {API_MODE && options?.google ? <>
             <a href={googleSignInUrl(nextPath)} className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#dce7e1] bg-white text-sm font-semibold text-[#26352f] hover:bg-[#f8fbf9]"><GoogleIcon />Continue with Google</a>
             <div className="mt-6 flex items-center gap-3 text-xs text-[#98a49f]"><span className="h-px flex-1 bg-[#e3ebe7]" />or use your email<span className="h-px flex-1 bg-[#e3ebe7]" /></div>
@@ -101,10 +125,11 @@ function LoginForm() {
             <label className="block text-sm font-semibold">Email<div className={`mt-2 ${field}`}><input type="email" className="h-full flex-1 font-normal outline-none" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} aria-label="Email" /></div></label>
             <label className="block text-sm font-semibold">Password<div className={`mt-2 ${field}`}><input type={show ? "text" : "password"} className="h-full flex-1 font-normal outline-none" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={creating ? "new-password" : "current-password"} aria-label="Password" /><button type="button" onClick={() => setShow(!show)} aria-label="Toggle password">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
             <button disabled={busy} className="h-12 w-full rounded-xl bg-[#1e7a5f] text-sm font-semibold text-white hover:bg-[#164d40] disabled:opacity-60">{creating ? "Create account" : "Sign in"}</button>
+            {creating && <p className="text-center text-xs text-[#718079]">By creating an account you agree to how we handle your data, described in our <a href="/privacy" className="font-medium text-[#1e7a5f] underline">Privacy Policy</a>.</p>}
           </form>
           <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
             {API_MODE ? <button type="button" onClick={() => setCreating(!creating)} className="text-sm font-semibold text-[#1e7a5f]">{creating ? "I already have an account" : "New here? Create an account"}</button> : null}
-            {!creating ? <button type="button" onClick={() => toast.info(API_MODE ? (options?.google ? "Password reset by email is not available yet. If you use a Google address, choose “Continue with Google”." : "Password reset by email is not available yet.") : "Password recovery is not available in this frontend demo")} className="text-sm font-semibold text-[#1e7a5f]">Forgot password?</button> : null}
+            {!creating ? (API_MODE && options?.email ? <Link href="/forgot-password" className="text-sm font-semibold text-[#1e7a5f]">Forgot password?</Link> : <button type="button" onClick={() => toast.info(API_MODE ? "Password reset by email is not available yet." : "Password recovery is not available in this frontend demo")} className="text-sm font-semibold text-[#1e7a5f]">Forgot password?</button>) : null}
           </div>
           {showDemoLogins ? <div className="mt-5 grid grid-cols-2 gap-3">
             <button onClick={() => API_MODE ? void apiDemo("ananya.demo@example.com") : go("patient")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Patient demo</button>
