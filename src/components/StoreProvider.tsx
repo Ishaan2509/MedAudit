@@ -17,11 +17,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isPublic = PUBLIC_PATHS.has(pathname);
   const [ready, setReady] = useState(false);
+  const [slow, setSlow] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (isPublic || started.current) return;
     started.current = true;
-    Promise.resolve(initializeServices()).finally(() => setReady(true));
+    const timer = window.setTimeout(() => setSlow(true), 15_000);
+    Promise.resolve(initializeServices()).finally(() => { window.clearTimeout(timer); setReady(true); });
   }, [isPublic]);
   // API mode: other people (an analyst, the patient) change cases while this tab is open, so re-sync when the user returns.
   useEffect(() => {
@@ -31,6 +33,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const timer = window.setInterval(onVisible, 60_000);
     return () => { document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
   }, [ready]);
-  if (!ready && !isPublic) return <p className="p-8 text-sm text-[#6b7f76]" role="status" aria-live="polite">Loading your cases…</p>;
+  if (!ready && !isPublic) return <div className="p-8 text-sm text-[#6b7f76]" role="status" aria-live="polite"><p>Loading your cases…</p>{slow ? <p className="mt-2">This is taking longer than usual. <button type="button" onClick={() => window.location.reload()} className="font-semibold text-[#1e7a5f] underline">Reload the page</button></p> : null}</div>;
   return <>{children}</>;
 }

@@ -54,6 +54,7 @@ export class EngineRunner {
         doc.storageStatus = "stored externally";
         if (await this.store.save(sealAuditLogs(next), rev)) return;
       }
+      throw new Error("Could not record that the file was stored; please retry the upload");
     });
   }
 

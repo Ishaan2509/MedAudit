@@ -41,7 +41,8 @@ export function ExtractionPanel({ item }: { item: AuditCase }) {
   return <section className="surface mt-6 p-6">
     <h2 className="font-semibold">Record bill lines</h2>
     <p className="mt-1 text-sm text-[#65756f]">{bill ? `Source: ${bill.name}.` : "No itemized bill is on file; request one before recording lines."} Lines go to the patient to confirm before any audit check runs.</p>
-    {API_MODE && mode === "ai" ? <button disabled={busy} onClick={() => void runAuto()} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#1e7a5f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"><Wand2 size={16}/>Run automated extraction</button> : null}
+    {item.automation?.extraction && !item.automation.extraction.ok ? <p role="alert" className="mt-4 rounded-xl bg-[#fdecea] p-3 text-sm text-[#b42318]"><b>Last automated reading failed</b> ({item.automation.extraction.at}): {item.automation.extraction.message}</p> : null}
+    {API_MODE && mode === "ai" ? <button disabled={busy} onClick={() => void runAuto()} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#1e7a5f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"><Wand2 size={16}/>{busy ? "Reading the bill… this can take a minute" : item.automation?.extraction ? "Retry automated extraction" : "Run automated extraction"}</button> : null}
     <div className="mt-4 grid gap-2 sm:grid-cols-3">
       <label className="text-xs text-[#718079]">Invoice number<input value={invoice.number} onChange={(event) => setInvoice({ ...invoice, number: event.target.value })} className={cell}/></label>
       <label className="text-xs text-[#718079]">Invoice date<input type="date" value={invoice.date} onChange={(event) => setInvoice({ ...invoice, date: event.target.value })} className={cell}/></label>

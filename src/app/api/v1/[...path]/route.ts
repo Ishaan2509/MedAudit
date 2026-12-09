@@ -11,7 +11,8 @@ import path from "node:path";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+// Reading bills and records with Gemini (including retries on backup models) can take a few minutes.
+export const maxDuration = 300;
 
 type NodeHandler = (req: IncomingMessage, res: ServerResponse) => void;
 

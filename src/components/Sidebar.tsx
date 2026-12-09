@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/lib/session";
-import { endSession } from "@/lib/remote";
+import { API_MODE, endSession } from "@/lib/remote";
 import { Bell, FileText, LayoutDashboard, Settings, ShieldCheck, Upload, WalletCards, Menu, X, ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { useNotifications } from "@/lib/services";
@@ -57,7 +57,7 @@ export function Sidebar() {
         <button type="button" onClick={async () => { await endSession(); router.push("/login"); }} className="mb-3 block rounded-xl border border-[#dce7e1] px-3 py-2 text-center text-xs font-semibold text-[#1e7a5f]">Sign out</button>
         <Link href="/settings" className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-white/70">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e9b45f]/30 text-sm font-bold text-[#164d40]">{initials}</span>
-          {!collapsed && <div><p className="text-sm font-semibold">{session?.name ?? "Patient"}</p><p className="text-xs text-[#718079]">Demo account</p></div>}
+          {!collapsed && <div><p className="text-sm font-semibold">{session?.name ?? "Patient"}</p><p className="text-xs text-[#718079]">{API_MODE ? "Patient account" : "Demo account"}</p></div>}
         </Link>
       </div>
     </>

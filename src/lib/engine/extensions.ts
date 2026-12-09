@@ -310,6 +310,25 @@ export function applyExtraction(input: {
   return { ok: true, message: `${lines.length} bill line(s) recorded; ${pending} need the patient's confirmation`, lineCount: lines.length };
 }
 
+/** Stores the outcome of an automated step so staff can see what happened and retry. Server-only. */
+export function recordAutomationResult(input: { caseId: string; kind: "extraction" | "supportingRead"; ok: boolean; message: string; linked?: number; pending?: number; model?: string }): ActionResult {
+  if (!findCase(input.caseId)) return { ok: false, message: "Case not found" };
+  const timestamp = now();
+  mutateStore((draft) => {
+    const target = draft.cases.find((entry) => entry.id === input.caseId);
+    if (!target) return;
+    target.automation = { ...target.automation, [input.kind]: { ok: input.ok, message: input.message.slice(0, 600), at: timestamp, linked: input.linked, pending: input.pending, model: input.model } };
+    if (!input.ok) {
+      const title = input.kind === "extraction" ? "Automated bill reading failed" : "Automated reading of supporting records failed";
+      target.events.unshift({ id: id("EV"), title, detail: input.message.slice(0, 600), actor: "Document service", timestamp, type: "system" });
+      if (input.kind === "extraction") target.nextAction = "Retry reading the bill, or enter the lines by hand";
+    } else if (input.kind === "supportingRead") {
+      target.events.unshift({ id: id("EV"), title: "Supporting records read automatically", detail: input.message.slice(0, 600), actor: "Document service", timestamp, type: "system" });
+    }
+  });
+  return { ok: true, message: "Automation result recorded" };
+}
+
 /** Logs a sensitive access (file view/download, evidence-pack export) to the audit log (FR-037, NFR-10). Server-only. */
 export function recordAccessEvent(input: { caseId?: string; action: string; detail: string; actor: string }): ActionResult {
   mutateStore((draft) => { log(draft, input.action, `${input.caseId ? `${input.caseId}: ` : ""}${input.detail}`, input.actor, "manager"); });

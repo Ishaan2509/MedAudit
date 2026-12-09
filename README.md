@@ -77,7 +77,7 @@ The Next.js app and the API deploy together: `api/index.ts` is the Express funct
    - `JWT_SECRET=<openssl rand -hex 32>`
    - `MAX_UPLOAD_MB=4` (Vercel request bodies are limited to ~4.5 MB)
    - recommended: `FILE_ENCRYPTION_KEY=<openssl rand -hex 32>` (keep a safe copy: files cannot be read without it)
-   - optional: `EXTRACTION_MODE=ai|manual`, `GEMINI_API_KEY`, `GEMINI_MODEL`; `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL=https://<your-app>.vercel.app` (in Google Cloud Console, add `https://<your-app>.vercel.app/api/v1/auth/google/callback` as an authorised redirect URI)
+   - optional: `EXTRACTION_MODE=ai|manual`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` (comma-separated models tried in order when the main one is busy, rate-limited or retired; default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.1-flash-lite`, `none` to turn off); `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL=https://<your-app>.vercel.app` (in Google Cloud Console, add `https://<your-app>.vercel.app/api/v1/auth/google/callback` as an authorised redirect URI)
    - optional for a demo site: `SEED_DEMO_DATA=true` and `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true` (**never** with real patient data)
 4. Deploy. Then create your first staff account by running the `--staff` seed command above (`STAFF_NAME`, `STAFF_EMAIL`, `STAFF_PASSWORD`) locally with `MONGODB_URI` pointing at the same Atlas database.
 5. Check `https://<your-app>.vercel.app/api/v1/health/live` and `/api/v1/health`.

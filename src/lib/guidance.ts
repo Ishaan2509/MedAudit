@@ -163,13 +163,16 @@ export function analystGuidance(input: GuidanceInput): Guidance {
         headline: "This case was rejected at intake. No further work is needed unless you want to reverse the decision.",
         cta: { kind: "link", label: "Open intake review", href: `/admin/intake/${item.id}` }, steps: [] };
     case "Documents Received":
+      if (item.automation?.extraction && !item.automation.extraction.ok) return { ...base, warnings, stage: "Bill reading failed", owner: "you", journey: journey(ANALYST_JOURNEY, 1),
+        headline: "Automated reading of the bill failed. Retry it, or enter the bill lines by hand below.",
+        why: item.automation.extraction.message, steps: [{ key: "retry", label: "Retry automated extraction or record the lines by hand", state: "current" }] };
       return { ...base, warnings, stage: "Preparing bill lines", owner: "system", journey: journey(ANALYST_JOURNEY, 1),
         headline: "Bill-line extraction is being prepared. Nothing for you to do yet.",
         why: "When extraction finishes, the patient is asked to confirm each line.", steps: [] };
     case "Needs User Confirmation": {
       const pending = lines.filter((line) => line.status === "Needs confirmation").length;
       return { ...base, warnings, stage: "Patient confirms bill lines", owner: "patient", journey: journey(ANALYST_JOURNEY, 1),
-        headline: `Waiting for the patient to confirm ${plural(pending, "extracted bill line")}. Nothing for you to do yet.`,
+        headline: pending ? `Waiting for the patient to confirm ${plural(pending, "extracted bill line")}. Nothing for you to do yet.` : "Waiting for the patient to check the extracted bill lines and confirm them. Nothing for you to do yet.",
         why: "The audit can only run on lines the patient has confirmed or marked unknown.",
         steps: [{ key: "confirm", label: "Patient confirms or marks each extracted line", state: "waiting" }] };
     }
@@ -252,11 +255,16 @@ function expertReviewGuidance(input: GuidanceInput, warnings: string[]): Guidanc
   if (totalIssue) steps.push({ key: "total", label: "Look at the bill-total difference", state: "optional", detail: item.billTotalCheck?.rationale });
   // Recommended, never required: it stops being "the next step" once every line has been reviewed.
   const evidenceStillUseful = insufficient.length > 0 && unreviewed.length > 0;
+  const linkedLines = lines.filter((line) => evidenceLinks.some((link) => link.lineId === line.id && link.reviewStatus === "accepted")).length;
+  const pendingLinks = evidenceLinks.filter((link) => link.reviewStatus === "pending").length;
+  const linkSummary = `${linkedLines} of ${plural(lines.length, "line")} have an accepted source record${pendingLinks ? `; ${plural(pendingLinks, "automated match", "automated matches")} waiting for you to accept or reject` : ""}.`;
   steps.push({ key: "evidence", label: "Link source evidence or request missing records",
-    state: evidenceStillUseful ? mark(false) : insufficient.length ? "optional" : "done",
+    state: evidenceStillUseful ? mark(false) : insufficient.length || linkedLines === 0 || pendingLinks ? "optional" : "done",
     detail: insufficient.length
-      ? `${plural(insufficient.length, "line")} with insufficient evidence and no linked source or request yet. Recommended, not required${evidenceStillUseful ? "." : " — all lines are already reviewed."}`
-      : "Recommended step — nothing outstanding." });
+      ? `${plural(insufficient.length, "line")} with insufficient evidence and no linked source or request yet. ${linkSummary} Recommended, not required${evidenceStillUseful ? "." : " — all lines are already reviewed."}`
+      : linkedLines === 0
+        ? `No source records are linked yet (${linkSummary.replace(/\.$/, "")}). Recommended: run “Read supporting records” or link the discharge summary, lab, radiology or pharmacy records by hand.`
+        : linkSummary });
   if (openRequests.length) steps.push({ key: "requests", label: `${plural(openRequests.length, "evidence request")} waiting on the patient`, state: "waiting", detail: "You can keep reviewing other lines meanwhile, or mark a record “not available”." });
   steps.push({ key: "review", label: "Record a human review for every line", state: mark(unreviewed.length === 0 && checksDone),
     detail: unreviewed.length ? `${plural(unreviewed.length, "line")} still need a review for the latest checks: ${unreviewed.slice(0, 3).map((line) => line.description).join("; ")}${unreviewed.length > 3 ? "…" : ""}` : undefined });
@@ -362,20 +370,22 @@ export function patientGuidance(input: GuidanceInput): Guidance {
     case "Needs User Confirmation": {
       const pending = lines.filter((line) => line.status === "Needs confirmation").length;
       return { ...base, warnings, stage: "Confirm your bill lines", owner: "patient", journey: journey(PATIENT_JOURNEY, 2),
-        headline: `Check ${plural(pending, "extracted bill line")} against your original bill and confirm each one (or mark it unknown).`,
+        headline: pending
+          ? `${plural(pending, "bill line")} could not be read clearly. Check ${pending === 1 ? "it" : "them"} against your original bill and confirm (or mark unknown), then confirm the rest.`
+          : `All ${plural(lines.length, "bill line")} were read clearly. Compare them with your original bill, then confirm.`,
         why: "The audit only runs on lines you have confirmed, so please compare quantities with your paper bill.",
         cta: { kind: "link", label: "Review extracted bill lines", href: `/cases/${id}/confirm-extraction` },
         steps: [
           { key: "compare", label: "Compare each line with your original bill", state: "current" },
-          { key: "confirm", label: "Confirm, correct the quantity, or mark unknown", state: "todo" },
-          { key: "continue", label: "Click “Continue to audit checks”", state: "todo" },
+          ...(pending ? [{ key: "confirm", label: "Confirm, correct the quantity, or mark unknown", state: "todo" as const }] : []),
+          { key: "continue", label: "Click “Confirm and send for review”", state: "todo" },
         ] };
     }
     case "Under Automated Review":
-      return { ...base, warnings, stage: "Automated checks", owner: "patient", journey: journey(PATIENT_JOURNEY, 3),
-        headline: "Run the audit checks on your confirmed bill lines.",
-        why: "After the checks run, an analyst reviews them before anything is shown to you.",
-        cta: { kind: "run-checks", label: "Run audit checks" }, steps: [{ key: "run", label: "Run audit checks", state: "current" }] };
+      return { ...base, warnings, stage: "Automated checks", owner: "system", journey: journey(PATIENT_JOURNEY, 3),
+        headline: "Thank you — your confirmed bill lines are with our team. Nothing for you to do now.",
+        why: "Our team runs the automated checks and an analyst reviews them before anything is shown to you. We will notify you when your report is ready.",
+        steps: [{ key: "run", label: "MedAudit runs the automated checks", state: "waiting" }] };
     case "Expert Review":
     case "Report Pending Approval":
       return { ...base, warnings, stage: "Analyst review", owner: "none", journey: journey(PATIENT_JOURNEY, 4),

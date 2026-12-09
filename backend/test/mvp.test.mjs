@@ -18,9 +18,11 @@ const fakeGoogle = {
   async exchange(input) { exchanges.push(input); const profile = googleProfiles.get(input.code); if (!profile) throw new Error("invalid_grant"); return profile; },
 };
 let extractorCalls = 0;
+let failNextExtraction = false;
 const fakeExtractor = {
   model: "fake-model-1",
   async extract(files) {
+    if (failNextExtraction) { failNextExtraction = false; throw new Error("every model was busy or failed (fake-model-1: 503 busy)"); }
     extractorCalls++;
     assert.ok(files[0].data.subarray(0, 5).toString() === "%PDF-", "extractor receives the decrypted original file");
     return {
@@ -244,4 +246,38 @@ test("staff see real accounts with masked emails; preferences are saved on the a
   assert.equal(saved.status, 200);
   assert.deepEqual((await call("/auth/me", { cookie: patient })).json.data.preferences, { language: "Hindi", email: false });
   assert.deepEqual((await call("/auth/me", { cookie: patient })).json.data.onboarding, { language: false, password: false });
+});
+
+test("a failed bill reading is saved for staff and can be retried; only staff run the audit checks", async () => {
+  const patient = await signup("Retry Person");
+  const staff = await staffLogin();
+  const created = await act(patient, "createAuditCase", { type: "Self-pay", patient: "Retry Person", hospital: "City Hospital", city: "Pune", treatment: "Fever", billAmount: 12000, documents: [{ name: "bill.pdf", mimeType: "application/pdf", sizeBytes: 20, evidenceType: "Itemized bill" }, { name: "summary.pdf", mimeType: "application/pdf", sizeBytes: 20, evidenceType: "Discharge summary" }], consents: { documentProcessing: true, expertReview: true, thirdPartyProcessing: false } });
+  const caseId = created.json.data.result.item.id;
+  const [bill, summary] = ["Itemized bill", "Discharge summary"].map((type) => created.json.data.snapshot.documents.find((d) => d.caseId === caseId && d.evidenceType === type));
+  assert.equal((await call(`/documents/${bill.id}/file`, { method: "PUT", cookie: patient, raw: Buffer.from("%PDF-1.4 bill") })).status, 200);
+  // the summary's upload never arrives: the record stays "metadata only" and staff can see that
+  let view = (await call("/state", { cookie: staff })).json.data.snapshot;
+  assert.equal(view.documents.find((d) => d.id === bill.id).storageStatus, "stored externally");
+  assert.equal(view.documents.find((d) => d.id === summary.id).storageStatus, "metadata only");
+
+  failNextExtraction = true;
+  const accepted = await act(staff, "intakeDecision", caseId, "Accepted", [], "");
+  assert.equal(accepted.json.data.result.extraction.ok, false);
+  view = (await call("/state", { cookie: staff })).json.data.snapshot;
+  const item = view.cases.find((c) => c.id === caseId);
+  assert.equal(item.status, "Documents Received");
+  assert.equal(item.automation.extraction.ok, false);
+  assert.match(item.automation.extraction.message, /busy/);
+  assert.ok(item.events.some((e) => e.title === "Automated bill reading failed"));
+
+  const retry = await call(`/cases/${caseId}/extract`, { method: "POST", cookie: staff });
+  assert.equal(retry.json.data.result.ok, true, JSON.stringify(retry.json));
+  assert.equal(retry.json.data.snapshot.cases.find((c) => c.id === caseId).automation.extraction.ok, true);
+
+  let snap = (await call("/state", { cookie: patient })).json.data.snapshot;
+  for (const l of snap.lineItems.filter((l) => l.caseId === caseId)) await act(patient, "confirmLine", caseId, l.id, l.quantity);
+  assert.equal((await act(patient, "confirmExtraction", caseId)).json.data.result.ok, true);
+  assert.equal((await act(patient, "runCaseAudit", caseId)).status, 403, "patients no longer run the checks");
+  assert.equal((await act(staff, "runCaseAudit", caseId)).json.data.result.ok, true);
+  assert.equal((await call("/translate", { method: "POST", cookie: patient, body: { texts: ["hello"] } })).status, 503, "no translator in tests");
 });

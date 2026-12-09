@@ -1,6 +1,6 @@
 // ENGINE CORE — framework-free workflow state machine shared by the browser demo store and the Express API.
 // Do not import React, Next.js or browser-only modules here. React hooks live in ../store.ts.
-import { auditBill, auditBillTotal, isoDate, reconcileInsurance } from "../audit.ts";
+import { AUDIT_TOLERANCE_RUPEES, auditBill, auditBillTotal, isoDate, reconcileInsurance } from "../audit.ts";
 
 export type CaseStatus =
   | "Draft" | "Submitted / Intake Pending" | "Documents Received"
@@ -106,6 +106,8 @@ export interface AuditReview {
   rationale: string;
   overrideOf?: AuditOutcome;
   auditRunId?: string;
+  /** For a confirmed discrepancy: the rupee amount the reviewer found to be at issue on this line. */
+  amountAtIssue?: number;
   timestamp: string;
 }
 
@@ -241,6 +243,8 @@ export interface Finding {
   reviewedBy?: string;
   reviewedAt?: string;
   overrideReason?: string;
+  /** Set when the finding was created from a reviewer confirming a discrepancy on a bill line. */
+  fromReviewId?: string;
 }
 
 export interface AuditDocument {
@@ -330,7 +334,11 @@ export interface InsuranceReview {
   patientEntered?: boolean;
 }
 
+/** Latest result of an automated step (reading the bill, reading supporting records), shown to staff. */
+export interface AutomationResult { ok: boolean; message: string; at: string; linked?: number; pending?: number; model?: string }
+
 export interface AuditCase {
+  automation?: { extraction?: AutomationResult; supportingRead?: AutomationResult };
   id: string;
   ownerId: string;
   patient: string;
@@ -996,7 +1004,7 @@ export function createEvidenceDocument(input:{
     documents:[document,...snapshot.documents],
     evidenceRequests:request?snapshot.evidenceRequests.map((item)=>item.id===request.id?{...item,status:"provided",resolvedDocumentId:document.id,resolvedAt:timestamp,resolvedBy:input.actor}:item):snapshot.evidenceRequests,
   };
-  addCaseEvent(input.caseId,{title:"Evidence upload recorded",detail:`${document.name} (${document.evidenceType}) was recorded. This demo stores metadata only; file contents are not retained.`,actor:input.actor,type:"patient"});
+  addCaseEvent(input.caseId,{title:"Evidence upload recorded",detail:`${document.name} (${document.evidenceType}) was recorded.`,actor:input.actor,type:"patient"});
   persist(); emit();
   return {ok:true,message:"Evidence metadata recorded",documentId:document.id};
 }
@@ -1012,7 +1020,7 @@ export function createReferenceDocument(input:{
   snapshot = {
     ...snapshot,
     documents:[document,...snapshot.documents],
-    auditLogs:[{id:addId("LOG"),title:"Reference source metadata recorded",detail:`${document.name} added to the reference library. File contents are not stored in this demo.`,actor:input.actor,timestamp,type:"analyst"},...snapshot.auditLogs],
+    auditLogs:[{id:addId("LOG"),title:"Reference source metadata recorded",detail:`${document.name} added to the reference library (file details only).`,actor:input.actor,timestamp,type:"analyst"},...snapshot.auditLogs],
   };
   persist(); emit();
   return {ok:true,message:"Reference source metadata recorded",documentId:document.id};
@@ -1258,7 +1266,7 @@ export function createBillVersion(input:{
     ...snapshot,
     billVersions:[...snapshot.billVersions,version],
   };
-  addCaseEvent(input.caseId,{title:`Bill version ${version.version} recorded`,detail:`${version.kind} document ${document.name} was recorded. No line changes are inferred because this demo has no document extraction.`,actor:input.actor,type:"analyst"});
+  addCaseEvent(input.caseId,{title:`Bill version ${version.version} recorded`,detail:`${version.kind} document ${document.name} was recorded. Line-by-line changes are not inferred automatically; the review team compares the versions.`,actor:input.actor,type:"analyst"});
   persist(); emit();
   return {ok:true,message:"Bill version recorded; line extraction is pending",versionId:version.id};
 }
@@ -1436,9 +1444,23 @@ export function validateLineQuantity(input:{caseId:string; lineId:string; actor:
   return {ok:true,message:"Quantity validated; rerun checks to evaluate it"};
 }
 
+const CHECK_FINDING_CATEGORY:Record<string,string> = {
+  "duplicate":"Duplicate charge","arithmetic":"Arithmetic error","incorrect quantity":"Incorrect quantity",
+  "incorrect pricing":"Incorrect pricing","upcoding":"Upcoding","unbundling":"Unbundling","phantom billing":"Service not evidenced",
+  "package overlap":"Package overlap","incorrect duration":"Incorrect duration","medical necessity":"Medical necessity",
+  "evidence completeness":"Missing supporting records",
+};
+
+/** What the automated checks flagged on a line, as a plain category (used to label reviewer-confirmed findings). */
+export function flaggedCategory(line:ExtractedLine, checks:StoreSnapshot["auditChecks"]=snapshot.auditChecks) {
+  const own=checks.filter((check)=>line.auditCheckIds?.includes(check.id));
+  const pick=own.find((check)=>check.status==="confirmed")??own.find((check)=>check.status==="potential");
+  return pick?CHECK_FINDING_CATEGORY[pick.type]??"Billing discrepancy":"Billing discrepancy";
+}
+
 export function recordAuditReview(input:{
   caseId:string; lineId:string; reviewer:string; reviewerRole:AuditReview["reviewerRole"];
-  decision:AuditOutcome; rationale:string;
+  decision:AuditOutcome; rationale:string; amountAtIssue?:number;
 }):ActionResult {
   const line = snapshot.lineItems.find((item)=>item.id===input.lineId&&item.caseId===input.caseId);
   if (!line) return {ok:false,message:"Bill line not found"};
@@ -1448,19 +1470,49 @@ export function recordAuditReview(input:{
   if (!reviewCase || !["Expert Review","Report Pending Approval"].includes(reviewCase.status)) return {ok:false,message:"Human review can only be recorded while the case is in expert review"};
   if ((input.reviewerRole as string)==="patient") return {ok:false,message:"Patient comments cannot count as the qualified human review"};
   const blocked = expertConsentBlock(input.caseId); if (blocked) return blocked;
+  const confirmed = input.decision==="Confirmed discrepancy";
+  // A confirmed discrepancy carries the amount at issue: the reviewer's figure, else the amount the checks calculated.
+  const amountAtIssue = confirmed ? (input.amountAtIssue ?? line.amountAtIssue) : undefined;
+  if (confirmed) {
+    if (amountAtIssue===undefined) return {ok:false,message:"Enter the amount at issue for this confirmed discrepancy (for a duplicate, usually the full line amount)"};
+    if (!Number.isFinite(amountAtIssue)||amountAtIssue<=0) return {ok:false,message:"The amount at issue must be more than ₹0"};
+    if (amountAtIssue>line.total+AUDIT_TOLERANCE_RUPEES) return {ok:false,message:`The amount at issue cannot exceed the line total (${formatINR(line.total)})`};
+  } else if (input.amountAtIssue!==undefined) return {ok:false,message:"An amount at issue is recorded only for a confirmed discrepancy"};
   const priorReview = [...snapshot.auditReviews].reverse().find((review)=>review.lineId===line.id);
   const priorOutcome = priorReview?.decision ?? line.auditOutcome;
+  const timestamp = now();
   const review:AuditReview = {
     id:addId("REV"),caseId:input.caseId,lineId:input.lineId,reviewer:input.reviewer,
     reviewerRole:input.reviewerRole,decision:input.decision,rationale:input.rationale.trim(),
     overrideOf:priorOutcome && priorOutcome !== input.decision ? priorOutcome : undefined,
     auditRunId:snapshot.auditChecks.find((check)=>line.auditCheckIds?.includes(check.id))?.runId,
-    timestamp:now(),
+    amountAtIssue:amountAtIssue===undefined?undefined:Math.round(amountAtIssue*100)/100,
+    timestamp,
   };
-  snapshot = {...snapshot,auditReviews:[...snapshot.auditReviews,review]};
-  addCaseEvent(input.caseId,{title:"Human review recorded",detail:`${input.reviewerRole} review: ${input.decision}. ${review.rationale}`,actor:input.reviewer,type:input.reviewerRole==="patient"?"patient":"analyst"});
+  // Keep one reviewer-confirmed finding per line in step with the latest review: create or update it on a
+  // confirmation, and withdraw it if a later review no longer confirms the discrepancy.
+  const existing = snapshot.findings.find((finding)=>finding.caseId===input.caseId&&finding.lineId===line.id&&finding.fromReviewId);
+  let findings = snapshot.findings;
+  if (confirmed) {
+    const category = flaggedCategory(line);
+    const finding:Finding = {
+      id:existing?.id ?? addId("F"),caseId:input.caseId,lineId:line.id,fromReviewId:review.id,
+      title:`${category}: ${line.description}`,category,
+      severity:review.amountAtIssue!>=Math.max(5000,line.total*0.5)?"High":review.amountAtIssue!>=1000?"Medium":"Low",
+      amount:line.total,amountAtIssue:review.amountAtIssue,outcome:"Confirmed discrepancy",status:"Approved",
+      evidence:review.rationale,confidence:"High",explanation:review.rationale,automatedRationale:line.auditRationale,
+      rationale:review.rationale,reviewedBy:input.reviewer,reviewedAt:timestamp,
+      supportingEvidenceIds:snapshot.evidenceLinks.filter((link)=>link.lineId===line.id&&link.reviewStatus==="accepted").map((link)=>link.id),
+      history:[{id:addId("EV"),title:existing?"Finding updated from human review":"Finding created from human review",detail:`${input.reviewerRole} confirmed the discrepancy: ${review.rationale}`,actor:input.reviewer,timestamp,type:"analyst"},...(existing?.history??[])],
+    };
+    findings = existing ? findings.map((item)=>item.id===existing.id?finding:item) : [finding,...findings];
+  } else if (existing && existing.status!=="Rejected") {
+    findings = findings.map((item)=>item.id===existing.id?{...item,status:"Rejected",rationale:`A later review recorded “${input.decision}”.`,history:[{id:addId("EV"),title:"Finding withdrawn",detail:`A later ${input.reviewerRole} review recorded “${input.decision}”: ${review.rationale}`,actor:input.reviewer,timestamp,type:"analyst"},...item.history]}:item);
+  }
+  snapshot = {...snapshot,auditReviews:[...snapshot.auditReviews,review],findings};
+  addCaseEvent(input.caseId,{title:"Human review recorded",detail:`${input.reviewerRole} review: ${input.decision}${review.amountAtIssue!==undefined?` (${formatINR(review.amountAtIssue)} at issue)`:""}. ${review.rationale}`,actor:input.reviewer,type:input.reviewerRole==="patient"?"patient":"analyst"});
   persist(); emit();
-  return {ok:true,message:"Human review recorded"};
+  return {ok:true,message:confirmed?"Human review recorded and the confirmed finding added to the report":"Human review recorded"};
 }
 
 export function prepareReport(input:{
@@ -1510,7 +1562,7 @@ export function prepareReport(input:{
       return {
         lineId:line.id,description:line.description,quantity:line.quantity,unitRate:line.unit,amount:line.total,
         outcome:review.decision,automatedOutcome:line.auditOutcome,
-        amountAtIssue:confirmed&&line.auditOutcome==="Confirmed discrepancy"?line.amountAtIssue:undefined,
+        amountAtIssue:confirmed?(review.amountAtIssue??(line.auditOutcome==="Confirmed discrepancy"?line.amountAtIssue:undefined)):undefined,
         rationale:line.auditRationale,
         checks:snapshot.auditChecks.filter((check)=>line.auditCheckIds?.includes(check.id)),
         evidence:snapshot.evidenceLinks.filter((link)=>link.lineId===line.id&&link.reviewStatus==="accepted"),

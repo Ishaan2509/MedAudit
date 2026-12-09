@@ -34,8 +34,10 @@ export function createAuditCase(input:{
   if(input.admissionDate&&input.dischargeDate&&input.dischargeDate<input.admissionDate)return {ok:false,message:"The discharge date cannot be before the admission date"};
   if(input.billAmount>1e9)return {ok:false,message:"Enter a valid bill amount"};
   const snapshot=getSnapshot();
-  const max=Math.max(1048,...snapshot.cases.map((item)=>Number(item.id.match(/(\d+)$/)?.[1]||0)));
-  const id=`MA-2026-${max+1}`;
+  // Numbers run per year from 1001: MA-2026-1001, MA-2026-1002, … (the year is the submission year in India).
+  const year=todayIST().slice(0,4);
+  const max=Math.max(1000,...snapshot.cases.filter((item)=>item.id.startsWith(`MA-${year}-`)).map((item)=>Number(item.id.match(/(\d+)$/)?.[1]||0)));
+  const id=`MA-${year}-${max+1}`;
   const timestamp=now();
   const item:AuditCase={
     id,ownerId:input.ownerId||"user-ananya",patient:input.patient.trim(),hospital:input.hospital.trim(),city:input.city.trim(),

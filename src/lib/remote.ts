@@ -8,6 +8,8 @@ import { setLanguage, type Language } from "./i18n-store.ts";
 
 export const API_MODE = process.env.NEXT_PUBLIC_DATA_ADAPTER === "api";
 const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+/** Largest file the server accepts. Uploads pass through a Vercel function, whose request body limit is 4.5 MB. */
+export const MAX_UPLOAD_MB = API_MODE ? 4 : 20;
 
 interface ApiUser { id: string; name: string; role: "patient" | "staff" }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
@@ -120,6 +122,12 @@ export async function runExtractionRemote(caseId: string): Promise<ActionResult>
   return reply.data?.result ?? { ok: false, message: reply.message ?? "Extraction could not run" };
 }
 
+export async function readEvidenceRemote(caseId: string): Promise<ActionResult> {
+  const reply = await request<{ result: ActionResult; snapshot: StoreSnapshot }>(`/cases/${encodeURIComponent(caseId)}/read-evidence`, { method: "POST" });
+  if (reply.data?.snapshot) setSnapshot(reply.data.snapshot);
+  return reply.data?.result ?? { ok: false, message: reply.message ?? "Automated reading could not run" };
+}
+
 export function evidencePackUrl(caseId: string) { return `${BASE}/cases/${encodeURIComponent(caseId)}/evidence-pack`; }
 
 export interface AccountSummary { id: string; name: string; role: "patient" | "staff"; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number }
@@ -162,8 +170,15 @@ export async function runRemoteAction(name: string, args: unknown[]): Promise<Ac
 
 /** Sends the bytes of a file that an action has already registered (the engine stores only metadata). */
 export async function uploadDocumentFile(documentId: string, file: File): Promise<{ ok: boolean; message?: string }> {
-  const reply = await request<{ id: string }>(`/documents/${encodeURIComponent(documentId)}/file`, { method: "PUT", body: file, headers: { "Content-Type": "application/octet-stream" } });
-  return reply.status === 200 ? { ok: true } : { ok: false, message: reply.message ?? "Upload failed" };
+  // A dropped connection or a busy server is retried twice; a rejected file (wrong type, too large) is not.
+  let reply: RemoteReply<{ id: string }> = { status: 0 };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    reply = await request<{ id: string }>(`/documents/${encodeURIComponent(documentId)}/file`, { method: "PUT", body: file, headers: { "Content-Type": "application/octet-stream" } });
+    if (reply.status === 200) { await refreshRemoteState(); return { ok: true }; }
+    if (reply.status !== 0 && reply.status < 500 && reply.status !== 408 && reply.status !== 429) break;
+    await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+  }
+  return { ok: false, message: reply.status === 413 ? `The file is larger than ${MAX_UPLOAD_MB} MB` : reply.message ?? "Upload failed" };
 }
 
 export function documentFileUrl(documentId: string) { return `${BASE}/documents/${encodeURIComponent(documentId)}/file`; }

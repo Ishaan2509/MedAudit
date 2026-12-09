@@ -166,3 +166,15 @@ test("supporting-record reading keeps only valid, bounded matches", async () => 
   assert.equal(out.matches[1].page, undefined);
   assert.throws(() => parseSupportingJson(undefined, new Set()));
 });
+
+test("Gemini fallbacks: busy models are retried on the next model, retired ones skipped, bad input stops", async () => {
+  const { classifyGeminiError, getGeminiModels, DEFAULT_FALLBACK_MODELS } = await import("../src/providers/gemini/client.ts");
+  assert.deepEqual(getGeminiModels("gemini-3.5-flash-lite", undefined), ["gemini-3.5-flash-lite", ...DEFAULT_FALLBACK_MODELS]);
+  assert.deepEqual(getGeminiModels("gemini-3.6-flash", "gemini-3.6-flash, gemini-3.7-flash"), ["gemini-3.6-flash", "gemini-3.7-flash"]);
+  assert.deepEqual(getGeminiModels("gemini-3.5-flash", "none"), ["gemini-3.5-flash"]);
+  assert.equal(classifyGeminiError(Object.assign(new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand"}}'), { status: 503 })), "retry");
+  assert.equal(classifyGeminiError(Object.assign(new Error("RESOURCE_EXHAUSTED"), { status: 429 })), "retry");
+  assert.equal(classifyGeminiError(new DOMException("The operation was aborted due to timeout", "TimeoutError")), "retry");
+  assert.equal(classifyGeminiError(Object.assign(new Error("models/gemini-2.5-flash is no longer available to new users"), { status: 404 })), "next-model");
+  assert.equal(classifyGeminiError(Object.assign(new Error("Request contains an invalid argument"), { status: 400 })), "fatal");
+});

@@ -22,6 +22,7 @@ const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), email
 const emailOnly = z.object({ email: z.string().min(3).max(254) });
 const resetBody = z.object({ token: z.string().min(10).max(2000), password: z.string().min(1).max(200) });
 const passwordOnly = z.object({ password: z.string().min(1).max(200) });
+const translateBody = z.object({ texts: z.array(z.string().max(2_000)).min(1).max(30) });
 const caregiverBody = z.object({ email: z.string().min(3).max(254), relationship: z.string().min(1).max(60), expiresAt: z.string().max(10), attestation: z.boolean() });
 
 const GOOGLE_COOKIE = "medaudit_google";
@@ -235,6 +236,21 @@ export function apiRouter(getServices: () => Promise<Services>) {
     res.status(outcome.status).json({ data: { result: outcome.body, snapshot } });
   });
 
+  // ── Hindi translation of free text written on a case (analyst explanations, reviewer notes) ──
+  router.post("/translate", requireUser, requireJson, async (req, res) => {
+    const body = translateBody.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Send { texts: [...] } with at most 30 short texts");
+    if (body.data.texts.reduce((sum, text) => sum + text.length, 0) > 12_000) return void bad(res, 413, "TOO_LARGE", "Too much text in one request");
+    const { translator } = await getServices();
+    if (!translator) return void bad(res, 503, "UNAVAILABLE", "Translation is not switched on");
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json({ data: { translations: await translator.toHindi(body.data.texts) } });
+    } catch (error) {
+      bad(res, 503, "UNAVAILABLE", `Translation is busy right now: ${error instanceof Error ? error.message.slice(0, 120) : "unknown error"}`);
+    }
+  });
+
   // ── caregiver access (PRD FR-004): the owner names an existing account by email ──
   router.post("/cases/:id/caregivers", requireUser, requireJson, async (req, res) => {
     const user = req.user!;
@@ -396,15 +412,23 @@ async function runExtraction(services: Services, caseId: string): Promise<{ ok: 
     const stored = await files.get(bill.id);
     if (stored) bills.push({ documentId: bill.id, name: bill.name, mimeType: stored.mimeType, data: stored.data });
   }
-  if (!bills.length) return { ok: false, message: "The itemized bill file has not been uploaded, so it cannot be read. Ask the patient to upload it again." };
+  const missing = target.bills.length - bills.length;
+  if (!bills.length) return record(services, caseId, "extraction", { ok: false, message: "The itemized bill file was not received by the server, so it cannot be read. Ask the patient to upload it again from the case page." });
   try {
     const result = await extractor.extract(bills);
-    if (!result.rows.length) return { ok: false, message: `No bill lines could be read${result.warnings.length ? ` (${result.warnings.slice(0, 2).join("; ")})` : ""}. An analyst can enter them by hand.` };
+    if (missing) result.warnings.push(`${missing} itemized bill file(s) were not received and were skipped`);
+    if (!result.rows.length) return record(services, caseId, "extraction", { ok: false, message: `No bill lines could be read${result.warnings.length ? ` (${result.warnings.slice(0, 2).join("; ")})` : ""}. Retry, or enter the lines by hand.` });
     const outcome = await runner.runAction("applyExtraction", [{ caseId, source: "ai", model: result.model, actor: SYSTEM_USER.name, rows: result.rows, header: result.header, warnings: result.warnings }], SYSTEM_USER, { internal: true });
-    return { ok: outcome.body.ok, message: outcome.body.message };
+    return record(services, caseId, "extraction", { ok: outcome.body.ok, message: outcome.body.message, model: result.model });
   } catch (error) {
-    return { ok: false, message: `Automated extraction failed (${error instanceof Error ? error.message.slice(0, 160) : "unknown error"}). Retry, or enter the lines by hand.` };
+    return record(services, caseId, "extraction", { ok: false, message: `Automated reading of the bill failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}. Click “Retry automated extraction”, or enter the lines by hand.` });
   }
+}
+
+/** Saves the outcome of an automated step on the case (staff see it and can retry) and passes it back to the caller. */
+async function record<T extends { ok: boolean; message: string; linked?: number; pending?: number; model?: string }>(services: Services, caseId: string, kind: "extraction" | "supportingRead", result: T): Promise<T> {
+  await services.runner.runAction("recordAutomationResult", [{ caseId, kind, ...result }], SYSTEM_USER, { internal: true });
+  return result;
 }
 
 function hasExpectedSignature(data: Buffer, mime: string) {
@@ -437,29 +461,39 @@ export async function runSupportingRead(services: Services, caseId: string): Pro
   });
   if (!view) return { ok: false, message: "Case not found" };
   if (!view.lines.length) return { ok: false, message: "Bill lines must be confirmed before records can be matched to them" };
+  if (!view.docs.length) return record(services, caseId, "supportingRead", { ok: true, linked: 0, pending: 0, message: "No supporting records (discharge summary, lab, pharmacy …) were uploaded, so there was nothing to read." });
   let linked = 0, pending = 0; const notes: string[] = [];
-  for (const doc of view.docs) {
+  // Read the records side by side so the whole step fits in one request.
+  const reads = await Promise.all(view.docs.map(async (doc) => {
     const stored = await files.get(doc.id);
-    if (!stored) continue;
+    if (!stored) return { doc, missing: true as const };
     try {
-      const read = await reader.readSupporting({ documentId: doc.id, name: doc.name, mimeType: stored.mimeType, data: stored.data, evidenceType: doc.evidenceType }, view.lines);
-      if (!read.readable) { notes.push(`${doc.name} could not be read`); continue; }
-      for (const match of read.matches) {
-        if (match.confidence < 0.5) continue;
-        const accepted = match.confidence >= AUTO_ACCEPT_AT;
-        const page = match.page && (!doc.pageCount || match.page <= doc.pageCount) ? match.page : undefined;
-        const outcome = await runner.runAction("addEvidenceLink", [{
-          caseId, lineId: match.lineId, documentId: doc.id, relationship: "supporting", evidenceType: doc.evidenceType,
-          pageNumber: page, recordReference: match.reference ?? (page ? undefined : doc.name), extractedText: match.quote,
-          matchReason: `Read automatically from ${doc.name}${match.reference ? ` (${match.reference})` : ""}; an analyst can reject this match.`,
-          confidence: match.confidence, reviewStatus: accepted ? "accepted" : "pending",
-          serviceEventType: EVENT_FOR_TYPE[doc.evidenceType.trim().toLowerCase()], actor: "Automated reading",
-        }], SYSTEM_USER, { internal: true });
-        if (outcome.body.ok) { if (accepted) linked++; else pending++; }
-      }
+      return { doc, read: await reader.readSupporting({ documentId: doc.id, name: doc.name, mimeType: stored.mimeType, data: stored.data, evidenceType: doc.evidenceType }, view.lines, 200_000) };
     } catch (error) {
-      notes.push(`${doc.name}: ${error instanceof Error ? error.message.slice(0, 100) : "failed"}`);
+      return { doc, error: error instanceof Error ? error.message.slice(0, 200) : "failed" };
+    }
+  }));
+  for (const entry of reads) {
+    const { doc } = entry;
+    if ("missing" in entry) { notes.push(`${doc.name}: file not received — ask the patient to upload it again`); continue; }
+    if ("error" in entry) { notes.push(`${doc.name}: ${entry.error}`); continue; }
+    const read = entry.read;
+    if (!read.readable) { notes.push(`${doc.name} could not be read`); continue; }
+    for (const match of read.matches) {
+      if (match.confidence < 0.5) continue;
+      const accepted = match.confidence >= AUTO_ACCEPT_AT;
+      const page = match.page && (!doc.pageCount || match.page <= doc.pageCount) ? match.page : undefined;
+      const outcome = await runner.runAction("addEvidenceLink", [{
+        caseId, lineId: match.lineId, documentId: doc.id, relationship: "supporting", evidenceType: doc.evidenceType,
+        pageNumber: page, recordReference: match.reference ?? (page ? undefined : doc.name), extractedText: match.quote,
+        matchReason: `Read automatically from ${doc.name}${match.reference ? ` (${match.reference})` : ""}; an analyst can reject this match.`,
+        confidence: match.confidence, reviewStatus: accepted ? "accepted" : "pending",
+        serviceEventType: EVENT_FOR_TYPE[doc.evidenceType.trim().toLowerCase()], actor: "Automated reading",
+      }], SYSTEM_USER, { internal: true });
+      if (outcome.body.ok) { if (accepted) linked++; else pending++; }
+      else if (!notes.includes(outcome.body.message)) notes.push(outcome.body.message);
     }
   }
-  return { ok: true, linked, pending, message: `${linked} record match(es) linked, ${pending} waiting for analyst review${notes.length ? `; ${notes.join("; ")}` : ""}.` };
+  const failedAll = reads.length > 0 && notes.length >= reads.length && linked + pending === 0;
+  return record(services, caseId, "supportingRead", { ok: !failedAll, linked, pending, message: `${linked} record match(es) linked, ${pending} waiting for analyst review${notes.length ? `; ${notes.join("; ")}` : ""}.` });
 }

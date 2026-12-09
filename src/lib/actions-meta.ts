@@ -50,7 +50,7 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   saveBillVersionLines: { roles: PATIENT, versionId: (args) => { const v = obj(args[0]).versionId; return typeof v === "string" ? v : undefined; }, inject: withInput("actor") },
   // ── analyst workbench ──
   // Patients may trigger the automated checks on their own case (the demo has always allowed this); the actor is always the rules engine.
-  runCaseAudit: { roles: BOTH, caseId: first, inject: (args) => [args[0]] },
+  runCaseAudit: { roles: STAFF, caseId: first, inject: (args) => [args[0]] },
   correctBillLine: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   validateLineQuantity: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   addEvidenceLink: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
@@ -94,4 +94,5 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   // Analysts may type lines from the bill; only the server's own extraction service may record "ai" rows.
   applyExtraction: { roles: STAFF, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, source: "analyst", model: undefined }] },
   recordAccessEvent: { roles: STAFF, internal: true },
+  recordAutomationResult: { roles: STAFF, internal: true },
 };

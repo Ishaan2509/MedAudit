@@ -64,6 +64,7 @@ export const localActions = {
   updateDeadlineRule: X.updateDeadlineRule,
   applyExtraction: X.applyExtraction,
   recordAccessEvent: X.recordAccessEvent,
+  recordAutomationResult: X.recordAutomationResult,
 } as const;
 
 export type LocalActions = typeof localActions;

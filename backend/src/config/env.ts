@@ -16,6 +16,8 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
+  /** Models tried in order when GEMINI_MODEL is busy or unavailable (comma-separated; "none" disables fallbacks). */
+  GEMINI_FALLBACK_MODELS: z.string().optional(),
   /** How bill lines are produced after intake: "demo" (synthetic rows, original behaviour), "ai" (Gemini reads the uploaded bill), "manual" (analysts type them). */
   EXTRACTION_MODE: z.enum(["demo", "ai", "manual"]).default("demo"),
   /** "Sign in with Google": both values come from a Google Cloud OAuth client (type "Web application"). */
