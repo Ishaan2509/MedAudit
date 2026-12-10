@@ -4,7 +4,7 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://medaudit12
 /** Existing app routes the marketing site links into. Registration is the "create account" mode of /login. */
 export const ROUTES = {
   login: "/login",
-  signup: "/signup",
+  signup: "/login?mode=signup",
 } as const;
 
 export const NAV_LINKS = [

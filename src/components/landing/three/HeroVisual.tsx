@@ -17,7 +17,8 @@ function detect(): { ok: false } | { ok: true; quality: Quality } {
     const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
     if (nav.connection?.saveData) return { ok: false };
     const cores = nav.hardwareConcurrency ?? 4;
-    const memory = nav.deviceMemory ?? 4;
+    // Safari and Firefox do not report memory; assume a capable device and let the frame-rate check correct it.
+    const memory = nav.deviceMemory ?? 8;
     if (cores <= 2 || memory < 2) return { ok: false };
 
     const canvas = document.createElement("canvas");

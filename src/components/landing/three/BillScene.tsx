@@ -117,13 +117,15 @@ function Environment() {
 }
 
 function createAssets(gl: THREE.WebGLRenderer, font: string, quality: "high" | "low") {
-  const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
-  const billMap = canvasTexture(drawBill(font), anisotropy);
+  const anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
+  const textScale = quality === "high" ? 2 : 1.5;
+  const billMap = canvasTexture(drawBill(font, textScale), anisotropy);
   const sheet = sheetGeometry(W, H, 0.08, 0.025);
-  const paper = new THREE.MeshStandardMaterial({ map: billMap, roughness: 0.82, metalness: 0, envMapIntensity: 0.6 });
+  // toneMapped: false on printed faces: filmic tone mapping lifts dark ink to grey, which reads as blur.
+  const paper = new THREE.MeshStandardMaterial({ map: billMap, roughness: 0.82, metalness: 0, envMapIntensity: 0.25, color: "#d4d4d4", toneMapped: false });
   const edge = new THREE.MeshStandardMaterial({ color: "#e8e3d6", roughness: 0.9 });
 
-  const secondary = new THREE.MeshStandardMaterial({ map: canvasTexture(drawSecondaryDoc(font), anisotropy), roughness: 0.9 });
+  const secondary = new THREE.MeshStandardMaterial({ map: canvasTexture(drawSecondaryDoc(font, textScale), anisotropy), roughness: 0.9 });
   const secondarySheet = sheetGeometry(W * 0.92, H * 0.92, 0.08, 0.02);
 
   const beamMap = new THREE.CanvasTexture(drawBeam());
@@ -140,9 +142,9 @@ function createAssets(gl: THREE.WebGLRenderer, font: string, quality: "high" | "
 
   const cardGeometry = sheetGeometry(CARD_W, CARD_H, 0.06, 0.03);
   const cards = FINDINGS.map((finding) => {
-    const map = canvasTexture(drawFindingCard(font, finding), anisotropy);
+    const map = canvasTexture(drawFindingCard(font, finding, textScale), anisotropy);
     return {
-      face: new THREE.MeshPhysicalMaterial({ map, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.25, transparent: true, opacity: 0 }),
+      face: new THREE.MeshPhysicalMaterial({ map, color: "#d4d4d4", roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.3, envMapIntensity: 0.3, transparent: true, opacity: 0, toneMapped: false }),
       edge: new THREE.MeshStandardMaterial({ color: OUTCOME_COLOURS[finding.outcome].solid, roughness: 0.5, transparent: true, opacity: 0 }),
     };
   });
@@ -284,7 +286,7 @@ function Bill({ font, animate, quality, scrollRef, pointerRef, onReady, onFps }:
   const cardRefs = useRef<(THREE.Group | null)[]>([]);
   const dust = useRef<THREE.Points>(null);
   const ready = useRef(false);
-  const fpsWindow = useRef({ start: 0, frames: 0, reported: false });
+  const fpsWindow = useRef({ start: 0, last: 0, frames: 0, reported: false });
 
   const assets = useMemo(() => createAssets(gl, font, quality), [font, gl, quality]);
   useEffect(() => () => disposeAssets(assets), [assets]);
@@ -313,6 +315,12 @@ function Bill({ font, animate, quality, scrollRef, pointerRef, onReady, onFps }:
       const w = fpsWindow.current;
       const now = performance.now();
       if (!w.reported) {
+        // A long gap means the tab was in the background, not that the device is slow: measure again.
+        if (w.last && now - w.last > 1000) {
+          w.start = 0;
+          w.frames = 0;
+        }
+        w.last = now;
         if (w.start === 0) w.start = now + 1200;
         else if (now >= w.start) {
           w.frames += 1;
@@ -390,10 +398,10 @@ export default function BillScene({ running, quality, onContextLost, ...props }:
   return (
     <Canvas
       aria-hidden="true"
-      dpr={quality === "high" ? [1, 1.75] : [1, 1.25]}
+      dpr={quality === "high" ? [1, 2] : [1, 1.75]}
       frameloop={running ? (props.animate ? "always" : "demand") : "never"}
       camera={{ position: [0, 0, 11], fov: 30, near: 0.1, far: 50 }}
-      gl={{ antialias: quality === "high", alpha: true, powerPreference: "high-performance", stencil: false }}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;

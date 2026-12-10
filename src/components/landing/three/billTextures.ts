@@ -36,6 +36,16 @@ export const FINDINGS: readonly { row: number; outcome: RowOutcome; title: strin
   { row: 4, outcome: "potential", title: "10 vials billed, 8 given", detail: "Medication chart, day 1–4" },
 ];
 
+/** A canvas drawn in w × h coordinates but backed by `scale` times as many pixels, so text stays crisp up close. */
+function sharpCanvas(w: number, h: number, scale: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  return { canvas, ctx };
+}
+
 function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -46,13 +56,10 @@ function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.closePath();
 }
 
-export function drawBill(font: string): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = BILL_PX.w;
-  canvas.height = BILL_PX.h;
-  const ctx = canvas.getContext("2d")!;
+export function drawBill(font: string, scale: number): HTMLCanvasElement {
+  const { canvas, ctx } = sharpCanvas(BILL_PX.w, BILL_PX.h, scale);
   const ink = "#1f2a27";
-  const muted = "#6a766f";
+  const muted = "#43514a";
 
   // Paper with a faint warm gradient and fibre noise.
   const paper = ctx.createLinearGradient(0, 0, 0, BILL_PX.h);
@@ -77,7 +84,7 @@ export function drawBill(font: string): HTMLCanvasElement {
   ctx.font = `800 44px ${font}`;
   ctx.fillText("Sample Multispeciality Hospital", ROW_X0, 168);
   ctx.fillStyle = muted;
-  ctx.font = `500 26px ${font}`;
+  ctx.font = `600 26px ${font}`;
   ctx.fillText("IP No. 00000  ·  Patient: A. Example  ·  3 days", ROW_X0, 214);
 
   // Hospital seal.
@@ -106,7 +113,7 @@ export function drawBill(font: string): HTMLCanvasElement {
   BILL_ROWS.forEach((row, i) => {
     const mid = ROW_TOP + i * ROW_H + ROW_H / 2;
     ctx.fillStyle = ink;
-    ctx.font = `500 31px ${font}`;
+    ctx.font = `600 31px ${font}`;
     ctx.fillText(row.item, ROW_X0, mid + 11);
     ctx.textAlign = "right";
     ctx.font = `700 31px ${font}`;
@@ -164,11 +171,8 @@ export function drawBill(font: string): HTMLCanvasElement {
 
 export const CARD_PX = { w: 640, h: 220 } as const;
 
-export function drawFindingCard(font: string, finding: (typeof FINDINGS)[number]): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = CARD_PX.w;
-  canvas.height = CARD_PX.h;
-  const ctx = canvas.getContext("2d")!;
+export function drawFindingCard(font: string, finding: (typeof FINDINGS)[number], scale: number): HTMLCanvasElement {
+  const { canvas, ctx } = sharpCanvas(CARD_PX.w, CARD_PX.h, scale);
   const colour = OUTCOME_COLOURS[finding.outcome];
 
   ctx.fillStyle = "#ffffff";
@@ -194,20 +198,17 @@ export function drawFindingCard(font: string, finding: (typeof FINDINGS)[number]
   ctx.fillStyle = "#1f2a27";
   ctx.font = `800 40px ${font}`;
   ctx.fillText(finding.title, 44, 138);
-  ctx.fillStyle = "#6a766f";
-  ctx.font = `500 26px ${font}`;
+  ctx.fillStyle = "#43514a";
+  ctx.font = `600 26px ${font}`;
   ctx.fillText(`Evidence: ${finding.detail}`, 44, 184);
   return canvas;
 }
 
-export function drawSecondaryDoc(font: string): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 717;
-  const ctx = canvas.getContext("2d")!;
+export function drawSecondaryDoc(font: string, scale: number): HTMLCanvasElement {
+  const { canvas, ctx } = sharpCanvas(512, 717, scale);
   ctx.fillStyle = "#f3f1ea";
   ctx.fillRect(0, 0, 512, 717);
-  ctx.fillStyle = "#6a766f";
+  ctx.fillStyle = "#43514a";
   ctx.font = `700 15px ${font}`;
   ctx.letterSpacing = "3px";
   ctx.fillText("DISCHARGE SUMMARY", 40, 64);

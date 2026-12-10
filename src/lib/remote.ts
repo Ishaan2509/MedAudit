@@ -17,11 +17,15 @@ export interface RemoteReply<T> { status: number; data?: T; message?: string; co
 
 const toSession = (user: ApiUser): Session => ({ role: user.role, name: user.name, userId: user.id });
 
+/** Bumped on every sign-in, so a "not signed in" answer to a request sent before it cannot sign the person out again. */
+let authEpoch = 0;
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<RemoteReply<T>> {
+  const epoch = authEpoch;
   try {
     const response = await fetch(`${BASE}${path}`, { credentials: "include", ...init, headers: { ...(init.body && !(init.body instanceof Blob) && !(init.body instanceof ArrayBuffer) ? { "Content-Type": "application/json" } : {}), ...init.headers } });
     const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
-    if (response.status === 401) { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
+    if (response.status === 401 && epoch === authEpoch) { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
     return { status: response.status, data: payload.data, message: payload.error?.message, code: payload.error?.code };
   } catch {
     return { status: 0, message: "Could not reach the server. Check your connection and try again." };
@@ -31,9 +35,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<RemoteR
 /** Call once at startup: restores the browser session from the server cookie and loads the user's data. */
 export async function initializeRemote() {
   configureEngine({ persistLocal: false });
-  const me = await request<MeReply>("/auth/me");
-  if (me.status === 200 && me.data) { applyMe(me.data); setSession(toSession(me.data.user)); await refreshRemoteState(); }
-  else { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
+  const epoch = authEpoch;
+  // Asked for together: waiting for one before requesting the other doubled the time to open any page.
+  const [me, state] = await Promise.all([
+    request<MeReply>("/auth/me"),
+    request<{ snapshot: StoreSnapshot }>("/state", { cache: "no-store" }),
+  ]);
+  // The sign-in page is usable while this runs; if someone signed in meanwhile, that result is newer than this one.
+  if (epoch !== authEpoch) return;
+  if (me.status === 200 && me.data) {
+    applyMe(me.data);
+    if (state.status === 200 && state.data) setSnapshot(state.data.snapshot);
+    setSession(toSession(me.data.user));
+  } else { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
 }
 
 /** What the person still has to do after signing in: pick a language, and (Google sign-ups) add a password. */
@@ -65,6 +79,7 @@ export async function refreshRemoteState() {
 export async function signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string; code?: string }> {
   const reply = await request<{ user: ApiUser }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
   if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed", code: reply.code };
+  authEpoch++;
   setSession(toSession(reply.data.user));
   await Promise.all([refreshRemoteState(), refreshMe()]);
   return { ok: true };
@@ -147,7 +162,7 @@ export async function register(name: string, email: string, password: string): P
   const reply = await request<{ needsVerification: boolean; emailSent?: boolean; user?: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
   if (reply.status !== 201 || !reply.data) return { ok: false, message: reply.message ?? "Could not create the account", code: reply.code };
   if (reply.data.needsVerification) return { ok: true, needsVerification: true, emailSent: !!reply.data.emailSent };
-  if (reply.data.user) setSession(toSession(reply.data.user));
+  if (reply.data.user) { authEpoch++; setSession(toSession(reply.data.user)); }
   await Promise.all([refreshRemoteState(), refreshMe()]);
   return { ok: true, needsVerification: false };
 }
