@@ -132,7 +132,7 @@ function createAssets(gl: THREE.WebGLRenderer, font: string, quality: "high" | "
   const beamCore = new THREE.MeshBasicMaterial({ color: "#1fa37a", transparent: true, depthWrite: false, opacity: 0, toneMapped: false });
 
   const shadowMap = new THREE.CanvasTexture(drawShadow());
-  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false, opacity: 0.35 });
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false, opacity: 0.65 });
 
   const highlights = FINDINGS.map(
     (finding) => new THREE.MeshBasicMaterial({ color: OUTCOME_COLOURS[finding.outcome].solid, transparent: true, opacity: 0, depthWrite: false }),
@@ -162,7 +162,7 @@ function createAssets(gl: THREE.WebGLRenderer, font: string, quality: "high" | "
   }
   const dustGeometry = new THREE.BufferGeometry();
   dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
-  const dustMaterial = new THREE.PointsMaterial({ color: "#1e7a5f", size: 0.03, transparent: true, opacity: 0.25, depthWrite: false });
+  const dustMaterial = new THREE.PointsMaterial({ color: "#a7d7c5", size: 0.035, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
 
   return { billMap, sheet, paper, edge, secondary, secondarySheet, beamMap, beamMat, beamCore, shadowMap, shadowMat, highlights, cardGeometry, cards, lines, dustGeometry, dustMaterial };
 }
@@ -396,7 +396,7 @@ export default function BillScene({ running, quality, onContextLost, ...props }:
       gl={{ antialias: quality === "high", alpha: true, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 0.95;
+        gl.toneMappingExposure = 1.05;
         gl.domElement.addEventListener("webglcontextlost", (event) => {
           event.preventDefault();
           onContextLost();
@@ -405,7 +405,7 @@ export default function BillScene({ running, quality, onContextLost, ...props }:
       style={{ pointerEvents: "none" }}
     >
       <Environment />
-      <hemisphereLight args={["#ffffff", "#dce9df", 0.45]} />
+      <hemisphereLight args={["#eaf6ef", "#0b2620", 0.55]} />
       <directionalLight position={[4, 5, 6]} intensity={1.6} color="#fff4e4" />
       <directionalLight position={[-6, -2, -3]} intensity={0.9} color="#5fc9a3" />
       <Bill {...props} quality={quality} />

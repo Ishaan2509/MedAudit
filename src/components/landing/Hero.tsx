@@ -7,40 +7,42 @@ export function Hero() {
   return (
     <section
       aria-labelledby="hero-title"
-      className="hero-stage relative overflow-hidden"
+      data-header-dark
+      className="hero-stage relative -mt-[72px] overflow-hidden pt-[72px] text-white"
     >
       {/* Layered light: purely decorative. */}
       <div aria-hidden="true" className="hero-glow pointer-events-none absolute inset-0" />
       <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-ivory" />
 
       <Container className="relative grid items-center gap-12 pb-28 pt-12 sm:pt-16 lg:min-h-[min(86vh,820px)] lg:grid-cols-[1fr_1.05fr] lg:gap-6 lg:pb-36 lg:pt-16">
         <div className="relative z-10">
-          <p className="hero-in inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-forest shadow-[0_1px_0_rgba(22,78,64,0.06)] ring-1 ring-forest/10" style={{ "--d": "0ms" } as React.CSSProperties}>
+          <p className="hero-in inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-sage-soft backdrop-blur-sm" style={{ "--d": "0ms" } as React.CSSProperties}>
             <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal opacity-50 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-teal" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7fe6c2] opacity-60 motion-reduce:animate-none" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#7fe6c2]" />
             </span>
             Medical bill audit for patients in India
           </p>
-          <h1 id="hero-title" className="hero-in mt-6 text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.025em] text-ink sm:text-[3.4rem] lg:text-[4rem]" style={{ "--d": "80ms" } as React.CSSProperties}>
+          <h1 id="hero-title" className="hero-in mt-6 text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.025em] sm:text-[3.4rem] lg:text-[4rem]" style={{ "--d": "80ms" } as React.CSSProperties}>
             Your medical bill deserves a{" "}
-            <span className="text-forest">second look.</span>
+            <span className="bg-gradient-to-r from-[#9fe3c6] via-[#d6f3e6] to-[#9fe3c6] bg-clip-text text-transparent">second look.</span>
           </h1>
-          <p className="hero-in mt-6 max-w-xl text-lg leading-8 text-ink-muted" style={{ "--d": "160ms" } as React.CSSProperties}>
+          <p className="hero-in mt-6 max-w-xl text-lg leading-8 text-[#c9dcd2]" style={{ "--d": "160ms" } as React.CSSProperties}>
             Understand hospital charges, identify potential billing discrepancies, and get evidence-backed guidance on what to do next.
           </p>
           <div className="hero-in mt-9 flex flex-col gap-3 sm:flex-row" style={{ "--d": "240ms" } as React.CSSProperties}>
-            <PrimaryButton href={ROUTES.signup}>
+            <PrimaryButton href={ROUTES.signup} tone="light" className="shadow-[0_10px_40px_-8px_rgba(127,230,194,0.55)]">
               Review My Medical Bill
             </PrimaryButton>
-            <SecondaryButton href="/#how-it-works">
+            <SecondaryButton href="/#how-it-works" tone="light" className="backdrop-blur-sm">
               See How It Works
             </SecondaryButton>
           </div>
-          <ul className="hero-in mt-10 grid max-w-xl gap-3 text-sm text-ink-muted sm:grid-cols-3" style={{ "--d": "320ms" } as React.CSSProperties}>
+          <ul className="hero-in mt-10 grid max-w-xl gap-3 text-sm text-[#b9cfc5] sm:grid-cols-3" style={{ "--d": "320ms" } as React.CSSProperties}>
             {["Every flag shows its evidence", "Human review for complex cases", "You decide what gets sent"].map((point) => (
               <li key={point} className="flex items-start gap-2">
-                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-teal" aria-hidden="true" />
+                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[#7fe6c2]" aria-hidden="true" />
                 {point}
               </li>
             ))}
@@ -48,7 +50,7 @@ export function Hero() {
         </div>
         <div className="hero-in relative mx-auto w-full max-w-[540px] lg:mx-0 lg:max-w-none lg:justify-self-end" style={{ "--d": "200ms" } as React.CSSProperties}>
           <div className="mb-3 flex justify-end lg:absolute lg:-top-8 lg:right-0 lg:z-10 lg:mb-0">
-            <DemoLabel />
+            <DemoLabel tone="light" />
           </div>
           <HeroVisual fallback={<HeroPreview />} />
         </div>
@@ -74,7 +76,7 @@ function HeroPreview() {
       </figcaption>
 
       {/* Bill */}
-      <div aria-hidden="true" className="relative rounded-3xl border border-forest/10 bg-white p-5 pb-14 shadow-[0_24px_60px_-28px_rgba(22,78,64,0.35)] sm:mr-16 sm:p-6">
+      <div aria-hidden="true" className="relative rounded-3xl border border-white/40 bg-white p-5 pb-14 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.6)] sm:mr-16 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Final hospital bill</p>
@@ -106,7 +108,7 @@ function HeroPreview() {
       </div>
 
       {/* Report */}
-      <div aria-hidden="true" className="relative -mt-10 ml-6 rounded-3xl border border-forest/15 bg-forest p-5 text-white shadow-[0_30px_70px_-30px_rgba(22,78,64,0.6)] sm:-mt-24 sm:ml-auto sm:w-[78%] sm:p-6">
+      <div aria-hidden="true" className="relative -mt-10 ml-6 rounded-3xl border border-white/15 bg-[#0f3a30]/95 p-5 text-white shadow-[0_40px_90px_-30px_rgba(0,0,0,0.75)] backdrop-blur sm:-mt-24 sm:ml-auto sm:w-[78%] sm:p-6">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sage-soft">MedAudit report</p>
           <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-sage-soft">Analyst reviewed</span>
