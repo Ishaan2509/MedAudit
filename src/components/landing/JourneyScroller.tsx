@@ -99,8 +99,8 @@ export function JourneyScroller({ steps }: { steps: JourneyStep[] }) {
 
 function SceneFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div aria-hidden="true" className="relative overflow-hidden rounded-[28px] bg-[#0e2f27] px-4 py-6 shadow-[0_40px_80px_-40px_rgba(10,36,30,0.7)] ring-1 ring-forest/20 [perspective:1200px]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_30%,rgba(127,230,194,0.16),transparent_70%)]" />
+    <div aria-hidden="true" className="relative overflow-hidden rounded-[28px] bg-mint px-4 py-6 shadow-[0_24px_60px_-30px_rgba(22,78,64,0.3)] ring-1 ring-forest/10 [perspective:1200px]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_30%,rgba(167,215,197,0.45),transparent_70%)]" />
       <div className="relative">{children}</div>
     </div>
   );
@@ -108,8 +108,8 @@ function SceneFrame({ children }: { children: React.ReactNode }) {
 
 function Stage({ active }: { active: number }) {
   return (
-    <div aria-hidden="true" className="relative h-[520px] overflow-hidden rounded-[32px] bg-[#0e2f27] shadow-[0_50px_100px_-50px_rgba(10,36,30,0.8)] ring-1 ring-forest/20 [perspective:1400px]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_35%,rgba(127,230,194,0.18),transparent_70%)]" />
+    <div aria-hidden="true" className="relative h-[520px] overflow-hidden rounded-[32px] bg-mint shadow-[0_30px_80px_-40px_rgba(22,78,64,0.35)] ring-1 ring-forest/10 [perspective:1400px]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_35%,rgba(167,215,197,0.5),transparent_70%)]" />
       <div className="hero-grid pointer-events-none absolute inset-0 opacity-70" />
       {[0, 1, 2, 3].map((i) => (
         <div
@@ -144,7 +144,7 @@ const OUTCOME_ROWS = [
 ];
 
 function Scene({ index, active }: { index: number; active: boolean }) {
-  const card = "w-full max-w-[400px] rounded-3xl bg-white p-5 text-ink sm:p-6 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55)]";
+  const card = "w-full max-w-[400px] rounded-3xl bg-white p-5 text-ink sm:p-6 shadow-[0_24px_50px_-24px_rgba(22,78,64,0.4)] ring-1 ring-forest/5";
   const rise = (delay: number) => ({
     className: `transition-all duration-700 ease-out motion-reduce:transition-none ${active ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`,
     style: { transitionDelay: active ? `${delay}ms` : "0ms" },

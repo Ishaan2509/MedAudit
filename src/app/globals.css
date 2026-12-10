@@ -102,19 +102,16 @@ html:has([data-header-dark]) .site-header:not([data-tone="light"]) {
 /* ── Hero stage: deep forest with soft, cinematic light. */
 .hero-stage {
   background:
-    radial-gradient(120% 80% at 78% 30%, #1d5c4b 0%, rgb(29 92 75 / 0) 55%),
-    radial-gradient(90% 70% at 10% 0%, #174b3e 0%, rgb(23 75 62 / 0) 60%),
-    linear-gradient(180deg, #0a241e 0%, #0e2f27 55%, #133a30 100%);
+    radial-gradient(60% 55% at 78% 35%, rgb(220 233 223 / 0.85) 0%, rgb(220 233 223 / 0) 70%),
+    #f5f4ef;
 }
 .hero-glow {
-  background:
-    radial-gradient(40% 35% at 72% 42%, rgb(127 230 194 / 0.16), transparent 70%),
-    radial-gradient(30% 30% at 20% 85%, rgb(244 196 138 / 0.07), transparent 70%);
+  background: radial-gradient(35% 30% at 72% 42%, rgb(30 122 95 / 0.08), transparent 70%);
 }
 .hero-grid {
   background-image:
-    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    linear-gradient(rgb(22 77 64 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(22 77 64 / 0.05) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(70% 60% at 60% 40%, #000 20%, transparent 75%);
 }
@@ -130,11 +127,9 @@ html:has([data-header-dark]) .site-header:not([data-tone="light"]) {
   }
 }
 
-/* ── Cinematic dark band (onboarding video). */
+/* ── Video band. */
 .cinema-band {
-  background:
-    radial-gradient(70% 60% at 50% 35%, #1a5244 0%, rgb(26 82 68 / 0) 70%),
-    linear-gradient(180deg, #0c2a23 0%, #0a241e 100%);
+  background: radial-gradient(70% 60% at 50% 35%, #dce9df 0%, rgb(220 233 223 / 0) 70%), #ffffff;
 }
 
 /* Journey stage: the scan sweep on the "We review the charges" scene. */

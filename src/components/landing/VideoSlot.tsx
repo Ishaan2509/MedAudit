@@ -33,12 +33,11 @@ export function VideoSlot() {
   const hasCaptions = publicFileExists(FILES.captions);
 
   return (
-    <section id="watch" aria-labelledby="watch-title" className="cinema-band relative overflow-hidden py-20 text-white sm:py-28">
+    <section id="watch" aria-labelledby="watch-title" className="cinema-band relative overflow-hidden py-20 sm:py-28">
       <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 opacity-60" />
       <Container className="relative">
         <SectionHeading
           id="watch-title"
-          tone="light"
           eyebrow="Watch how it works"
           title="Follow one hospital bill from upload to answers."
           intro="A short walkthrough with an illustrative patient. All names, bills and amounts shown are fictional."
@@ -47,11 +46,11 @@ export function VideoSlot() {
 
         <div className="reveal relative mx-auto mt-12 max-w-5xl">
           {/* Soft light spill behind the frame. */}
-          <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[48px] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(127,230,194,0.22),transparent_70%)] blur-2xl" />
-          <div className="relative rounded-[28px] bg-gradient-to-b from-white/20 to-white/[0.04] p-px shadow-[0_60px_120px_-40px_rgba(0,0,0,0.8)]">
+          <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[48px] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(30,122,95,0.12),transparent_70%)] blur-2xl" />
+          <div className="relative rounded-[28px] bg-gradient-to-b from-forest/20 to-forest/5 p-px shadow-[0_20px_60px_rgba(22,78,64,0.18)]">
             {hasVideo ? (
               <video
-                className="aspect-video w-full rounded-[27px] bg-[#071b16]"
+                className="aspect-video w-full rounded-[27px] bg-forest"
                 width={1920}
                 height={1080}
                 controls
@@ -76,12 +75,11 @@ export function VideoSlot() {
 
 function ComingSoon() {
   return (
-    <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-[27px] bg-[#071b16]">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_45%,#16453a_0%,transparent_70%)]" />
-      <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0" />
+    <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-[27px] bg-forest">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_45%,#1e7a5f_0%,transparent_70%)]" />
       {/* Letterbox bars for a cinematic frame. */}
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[7%] bg-black/30" />
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[7%] bg-black/30" />
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[7%] bg-black/15" />
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[7%] bg-black/15" />
 
       <div className="relative flex flex-col items-center px-6 text-center">
         <span aria-hidden="true" className="relative grid h-16 w-16 place-items-center rounded-full bg-white/10 ring-1 ring-white/25 backdrop-blur sm:h-20 sm:w-20">
