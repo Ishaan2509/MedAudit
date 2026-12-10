@@ -30,7 +30,7 @@ export function MobileNav() {
       <button
         ref={buttonRef}
         type="button"
-        className="grid h-11 w-11 place-items-center rounded-full text-forest hover:bg-sage-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+        className="grid h-11 w-11 place-items-center rounded-full text-[var(--hdr-strong)] hover:bg-[var(--hdr-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hdr-strong)]"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={open ? "Close menu" : "Open menu"}

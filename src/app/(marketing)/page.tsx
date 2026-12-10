@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Hero } from "@/components/landing/Hero";
 import { ProblemSection } from "@/components/landing/ProblemSection";
 import { HowItWorks } from "@/components/landing/HowItWorks";
+import { VideoSlot } from "@/components/landing/VideoSlot";
 import { Features } from "@/components/landing/Features";
 import { SampleReport } from "@/components/landing/SampleReport";
 import { Privacy } from "@/components/landing/Privacy";
@@ -34,6 +35,7 @@ export default function LandingPage() {
       <Hero />
       <ProblemSection />
       <HowItWorks />
+      <VideoSlot />
       <Features />
       <SampleReport />
       <Privacy />

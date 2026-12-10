@@ -30,11 +30,12 @@ export function SectionHeading({ id, eyebrow, title, intro, tone = "dark", align
 }
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
+const focusRingLight = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 export function PrimaryButton({ href, children, tone = "dark", className = "" }: { href: string; children: React.ReactNode; tone?: "dark" | "light"; className?: string }) {
   const colours = tone === "light" ? "bg-white text-forest hover:bg-sage-soft" : "bg-forest text-white hover:bg-[#0f3b30]";
   return (
-    <Link href={href} className={`group inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold shadow-[0_6px_20px_rgba(22,78,64,0.18)] ${colours} ${focusRing} ${className}`}>
+    <Link href={href} className={`group inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold shadow-[0_6px_20px_rgba(22,78,64,0.18)] ${colours} ${tone === "light" ? focusRingLight : focusRing} ${className}`}>
       {children}
       <ArrowRight size={16} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
     </Link>
@@ -44,16 +45,17 @@ export function PrimaryButton({ href, children, tone = "dark", className = "" }:
 export function SecondaryButton({ href, children, tone = "dark", className = "" }: { href: string; children: React.ReactNode; tone?: "dark" | "light"; className?: string }) {
   const colours = tone === "light" ? "border-white/40 text-white hover:bg-white/10" : "border-forest/25 bg-white/60 text-forest hover:border-forest/50 hover:bg-white";
   return (
-    <Link href={href} className={`inline-flex h-12 items-center justify-center rounded-full border px-6 text-sm font-semibold ${colours} ${focusRing} ${className}`}>
+    <Link href={href} className={`inline-flex h-12 items-center justify-center rounded-full border px-6 text-sm font-semibold ${colours} ${tone === "light" ? focusRingLight : focusRing} ${className}`}>
       {children}
     </Link>
   );
 }
 
 /** Small badge used wherever sample data appears, so nothing reads as a real patient record. */
-export function DemoLabel({ children = "Demonstration · fictional data" }: { children?: React.ReactNode }) {
+export function DemoLabel({ children = "Demonstration · fictional data", tone = "dark" }: { children?: React.ReactNode; tone?: "dark" | "light" }) {
+  const colours = tone === "light" ? "border-white/30 bg-white/[0.07] text-sage-soft backdrop-blur-sm" : "border-forest/30 bg-white/80 text-forest";
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-forest/30 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-forest">
+    <span className={`inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-1 text-[11px] font-semibold ${colours}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-teal" aria-hidden="true" />
       {children}
     </span>

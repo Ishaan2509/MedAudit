@@ -77,3 +77,74 @@ html:has(.landing-root) {
     }
   }
 }
+
+/* ── Marketing header: colour tokens. Light by default; transparent light-on-dark while it sits over a
+   dark hero (CSS-only first paint), then HeaderTone sets data-tone="light" once the hero has scrolled by. */
+.site-header {
+  --hdr-bg: rgb(245 244 239 / 0.8);
+  --hdr-border: rgb(22 77 64 / 0.1);
+  --hdr-fg: #56635e;
+  --hdr-strong: #164d40;
+  --hdr-hover: rgb(220 233 223 / 0.7);
+  --hdr-cta-bg: #164d40;
+  --hdr-cta-fg: #ffffff;
+}
+html:has([data-header-dark]) .site-header:not([data-tone="light"]) {
+  --hdr-bg: rgb(7 27 22 / 0.28);
+  --hdr-border: rgb(255 255 255 / 0.07);
+  --hdr-fg: rgb(214 232 222 / 0.82);
+  --hdr-strong: #ffffff;
+  --hdr-hover: rgb(255 255 255 / 0.1);
+  --hdr-cta-bg: #ffffff;
+  --hdr-cta-fg: #164d40;
+}
+
+/* ── Hero stage: deep forest with soft, cinematic light. */
+.hero-stage {
+  background:
+    radial-gradient(120% 80% at 78% 30%, #1d5c4b 0%, rgb(29 92 75 / 0) 55%),
+    radial-gradient(90% 70% at 10% 0%, #174b3e 0%, rgb(23 75 62 / 0) 60%),
+    linear-gradient(180deg, #0a241e 0%, #0e2f27 55%, #133a30 100%);
+}
+.hero-glow {
+  background:
+    radial-gradient(40% 35% at 72% 42%, rgb(127 230 194 / 0.16), transparent 70%),
+    radial-gradient(30% 30% at 20% 85%, rgb(244 196 138 / 0.07), transparent 70%);
+}
+.hero-grid {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(70% 60% at 60% 40%, #000 20%, transparent 75%);
+}
+
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-in {
+    animation: hero-in 900ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+    animation-delay: var(--d, 0ms);
+  }
+}
+
+/* ── Cinematic dark band (onboarding video). */
+.cinema-band {
+  background:
+    radial-gradient(70% 60% at 50% 35%, #1a5244 0%, rgb(26 82 68 / 0) 70%),
+    linear-gradient(180deg, #0c2a23 0%, #0a241e 100%);
+}
+
+/* Journey stage: the scan sweep on the "We review the charges" scene. */
+@keyframes journey-scan {
+  0% { top: -10%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 95%; opacity: 0; }
+}
+.journey-scan { top: 0; animation: journey-scan 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .journey-scan { display: none; }
+}
