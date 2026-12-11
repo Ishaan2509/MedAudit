@@ -10,6 +10,7 @@ import { dispatchNotifications } from "../services/notifier.js";
 import { sendAuthError } from "./http.js";
 import { COOKIE_NAME as COOKIE_NAME_FOR_DELETE } from "../middleware/auth.js";
 import { STAFF_ROLES, type StaffRole } from "../../../src/lib/engine/prd-types.ts";
+import { hasCaseAccess } from "../../../src/lib/engine/store-core.ts";
 
 const safeEqual = (a: string | undefined, b: string | undefined) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** Daily housekeeping steps registered by later features (reminders, retention). Each returns a short summary. */
@@ -94,6 +95,49 @@ export function prdRouter(getServices: () => Promise<Services>) {
     }
     console.log(`[cron] ${JSON.stringify(summary)}`);
     res.json({ data: summary });
+  });
+
+  // ── expert-review fee (Razorpay) ──
+  const PAYER = { id: "system-billing", name: "Billing", role: "staff" as const };
+  router.post("/payments/orders", requireUser, requireJson, async (req, res) => {
+    const services = await getServices();
+    if (!services.payments) return void bad(res, 503, "PAYMENTS_OFF", "Online payment is not available");
+    const caseId = String((req.body as { caseId?: unknown }).caseId ?? "");
+    const item = await services.runner.read((state) => state.cases.find((c) => c.id === caseId));
+    if (!item || req.user!.role !== "patient" || !hasCaseAccess(item, req.user!.id)) return void bad(res, 404, "NOT_FOUND", "Case not found");
+    if (item.payment?.status !== "due") return void bad(res, 409, "NOT_DUE", "No fee is due on this case");
+    try {
+      const order = await services.payments.createOrder({ amountPaise: item.payment.amount * 100, receipt: caseId, notes: { caseId } });
+      await services.runner.runAction("recordPaymentOrder", [{ caseId, orderId: order.id }], PAYER, { internal: true });
+      res.json({ data: { orderId: order.id, amount: order.amount, currency: order.currency, keyId: services.payments.keyId, description: item.payment.description } });
+    } catch (error) {
+      console.error(`[payments] ${error instanceof Error ? error.message : String(error)}`);
+      bad(res, 502, "PAYMENT_PROVIDER", "Could not start the payment. Please try again.");
+    }
+  });
+  router.post("/payments/verify", requireUser, requireJson, async (req, res) => {
+    const services = await getServices();
+    if (!services.payments) return void bad(res, 503, "PAYMENTS_OFF", "Online payment is not available");
+    const body = req.body as { caseId?: string; orderId?: string; paymentId?: string; signature?: string };
+    if (!body.orderId || !body.paymentId || !body.signature || !services.payments.verifyCheckout(body.orderId, body.paymentId, body.signature)) return void bad(res, 400, "BAD_SIGNATURE", "The payment could not be confirmed. If money was taken, it will be matched automatically or refunded.");
+    const item = await services.runner.read((state) => state.cases.find((c) => c.payment?.orderId === body.orderId));
+    if (!item || !hasCaseAccess(item, req.user!.id)) return void bad(res, 404, "NOT_FOUND", "Case not found");
+    const outcome = await services.runner.runAction("markPaymentPaid", [{ orderId: body.orderId, paymentId: body.paymentId }], PAYER, { internal: true });
+    res.json({ data: { result: outcome.body, snapshot: await services.runner.read((state) => visibleSnapshot(state, req.user!)) } });
+  });
+  // Razorpay → server confirmation, so a closed browser tab never loses a payment. Signed with the webhook secret.
+  router.post("/payments/webhook", async (req, res) => {
+    const services = await getServices();
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!services.payments || !services.payments.verifyWebhook(raw, String(req.get("x-razorpay-signature") ?? ""))) return void bad(res, 400, "BAD_SIGNATURE", "Invalid signature");
+    let event: { event?: string; payload?: { payment?: { entity?: { id?: string; order_id?: string; amount?: number; status?: string } } } };
+    try { event = JSON.parse(raw.toString("utf8")); } catch { return void bad(res, 400, "VALIDATION", "Invalid JSON"); }
+    const payment = event.payload?.payment?.entity;
+    if ((event.event === "payment.captured" || event.event === "order.paid") && payment?.id && payment.order_id) {
+      const outcome = await services.runner.runAction("markPaymentPaid", [{ orderId: payment.order_id, paymentId: payment.id, amountPaise: payment.amount }], PAYER, { internal: true });
+      if (!outcome.body.ok) console.error(`[payments] webhook: ${outcome.body.message} (${payment.order_id})`);
+    }
+    res.json({ data: { ok: true } });
   });
 
   // Account deletion (patients): every owned case is deleted first; refused while any of them is on legal hold.

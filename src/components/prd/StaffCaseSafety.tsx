@@ -3,14 +3,16 @@
 import { act } from "@/lib/actions";
 import type { AuditCase } from "@/lib/engine/store-core";
 import { negotiationEnabled } from "@/lib/engine/assistance";
+import { StaffPaymentControls } from "./PaymentPanel";
 import { Badge, Field, Notice, area, formValues, input, primary, show } from "./ui";
 
 export function StaffCaseSafety({ item, actor }: { item: AuditCase; actor: string }) {
   const flags = item.safetyFlags ?? [];
   const active = (item.negotiationAuthorizations ?? []).filter((a) => !a.revokedAt && a.expiresAt >= new Date().toISOString().slice(0, 10));
   const plan = item.assistance?.paymentPlan; const hardship = item.assistance?.hardship;
-  if (!flags.length && !active.length && !plan && !hardship) return null;
+  if (!flags.length && !active.length && !plan && !hardship && !item.payment) return null;
   return <div className="space-y-3">
+    <StaffPaymentControls item={item} actor={actor}/>
     {flags.map((f) => <div key={f.id} className={`rounded-xl border p-3 text-sm ${f.status === "Open" ? "border-[#f0c6bd] bg-[#fdf3f1]" : "border-[#e8efeb]"}`}>
       <p><b>{f.kind}</b> <Badge tone={f.status === "Open" ? "bad" : "ok"}>{f.status}</Badge> <span className="text-xs text-[#718079]">by {f.raisedBy}, {f.raisedAt}</span></p>
       <p className="mt-1">{f.detail}</p>

@@ -67,7 +67,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.get("/auth/options", async (_req, res) => {
     const { google, extractionMode, mailer } = await getServices();
-    res.json({ data: { google: !!google, email: !!mailer, extractionMode, staffMfaRequired: env.staffMfaRequired, expertReviewFee: env.razorpay?.feeInr ?? 0 } });
+    const { expertReviewFee } = await getServices();
+    res.json({ data: { google: !!google, email: !!mailer, extractionMode, staffMfaRequired: env.staffMfaRequired, expertReviewFee } });
   });
 
   /** Sends one of the account emails. A failed send is logged, never shown to the person (it would reveal whether an account exists). */
@@ -250,6 +251,10 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (outcome.body.ok && services.mailer && (await runner.read((state) => state.notifications.length)) > notificationsBefore) {
       await services.jobs.enqueue("dispatch-notifications", "all");
       await kickJobs(services, res);
+    }
+    // With a fee configured, accepting a case makes the expert review payable (the free automated checks still run).
+    if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.payments && services.expertReviewFee > 0) {
+      await runner.runAction("setPaymentDue", [{ caseId: String(body.data.args[0]), amount: services.expertReviewFee, description: "Expert review of your bill by a MedAudit analyst" }], SYSTEM_USER, { internal: true });
     }
     // Accepting a case at intake queues automated extraction (and, for insured cases, reading the policy documents).
     if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.extractionMode === "ai") {

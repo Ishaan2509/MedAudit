@@ -2,9 +2,9 @@
 // same table only to hide controls. Anything not listed here is case work open to every case-handling role.
 import type { StaffRole } from "./engine/prd-types.ts";
 
-const ADMIN_ONLY = new Set(["setServiceNotice", "createReferenceDataset", "reviewReferenceDataset", "retireReferenceDataset", "updateDeadlineRule", "updateEvidencePolicy", "createRateRule", "createPackageRule", "reviewRateRule", "reviewPackageRule"]);
+const ADMIN_ONLY = new Set(["setServiceNotice", "recordRefund", "createReferenceDataset", "reviewReferenceDataset", "retireReferenceDataset", "updateDeadlineRule", "updateEvidencePolicy", "createRateRule", "createPackageRule", "reviewRateRule", "reviewPackageRule"]);
 const GOVERNANCE = new Set(["updateStateRoute", "approveStateRoute", "disableStateRoute", "verifySchemeRule", "updateRetentionRule", "setLegalHold", "purgeCaseNow"]);
-const ASSIGNMENT = new Set(["assignCase"]);
+const ASSIGNMENT = new Set(["assignCase", "waivePayment"]);
 /** Compliance reviewers audit; they do not change bill reviews or findings. */
 const COMPLIANCE_ALLOWED = new Set([...GOVERNANCE, "handleSafetyFlag", "recordAccessEvent"]);
 /** Case managers coordinate (assignment, communication, safety, intake), but do not decide audit outcomes. */

@@ -12,6 +12,7 @@ import * as A from "./engine/assistance.ts";
 import * as M from "./engine/reminders.ts";
 import * as O from "./engine/operations.ts";
 import * as T from "./engine/retention.ts";
+import * as P from "./engine/payments.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -110,6 +111,12 @@ export const localActions = {
   setLegalHold: T.setLegalHold,
   updateRetentionRule: T.updateRetentionRule,
   runRetention: T.runRetention,
+  // expert-review fee
+  setPaymentDue: P.setPaymentDue,
+  recordPaymentOrder: P.recordPaymentOrder,
+  markPaymentPaid: P.markPaymentPaid,
+  waivePayment: P.waivePayment,
+  recordRefund: P.recordRefund,
 } as const;
 
 export type LocalActions = typeof localActions;

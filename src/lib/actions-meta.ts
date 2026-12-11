@@ -134,4 +134,9 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   setLegalHold: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   updateRetentionRule: { roles: STAFF, inject: withInput("actor") },
   runRetention: { roles: STAFF, internal: true },
+  setPaymentDue: { roles: STAFF, internal: true },
+  recordPaymentOrder: { roles: STAFF, internal: true },
+  markPaymentPaid: { roles: STAFF, internal: true },
+  waivePayment: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  recordRefund: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
 };

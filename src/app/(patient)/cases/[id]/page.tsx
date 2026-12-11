@@ -23,6 +23,7 @@ import { AssistancePanel } from "@/components/prd/AssistancePanel";
 import { SchemeContextForm } from "@/components/prd/SchemeContextForm";
 import { StateRoutesNotice } from "@/components/prd/StateRoutesNotice";
 import { DeleteCaseButton } from "@/components/prd/DeleteCaseButton";
+import { PaymentPanel } from "@/components/prd/PaymentPanel";
 
 const baseTabs = ["Overview","Documents","Extracted Bill","Audit Findings","Insurance Review","Claim & Deadlines","Report","Help paying","Prices & schemes","Sharing","Feedback","Timeline"];
 
@@ -60,6 +61,7 @@ export default function CaseDetailPage() {
     <div className="mt-4 overflow-x-auto"><div className="flex min-w-max gap-1">{tabs.map((tabName)=><button key={tabName} onClick={()=>setTab(tabName)} className={`rounded-lg px-3 py-2 text-sm ${tab===tabName?"bg-[#edf7f2] font-semibold text-[#164d40]":"text-[#718079] hover:bg-[#f7faf8]"}`}>{tabName}</button>)}</div></div>
     {item.caseType==="Interim hospital bill"&&<p className="mt-4 rounded-xl bg-[#fff4d8] p-4 text-sm text-[#80611f]" role="status"><b>Interim bill.</b> This bill is incomplete. Results are provisional and no charge will be called an error until the final invoice and records exist.</p>}
     {item.consents?.expertReview===false&&<div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f0f8f4] p-4 text-sm text-[#164d40]" role="status"><p>You have not consented to expert review. An analyst cannot work on this case, so no reviewed report can be published, until you do.</p><button type="button" onClick={async ()=>{const result=await setConsent({caseId:item.id,purpose:"expertReview",granted:true,actor:item.patient});if(result.ok)toast.success(result.message);else toast.error(result.message);}} className="rounded-lg bg-[#1e7a5f] px-3 py-2 font-semibold text-white">Consent to expert review</button></div>}
+    {tab==="Overview" && item.payment && item.payment.status!=="not required" ? <div className="mt-6"><PaymentPanel item={item}/></div> : null}
     {tab==="Overview" && <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]"><div className="surface p-6"><h2 className="font-semibold">Case overview</h2><dl className="mt-5 grid gap-5 sm:grid-cols-2">{[["Patient",item.patient],["Hospital",item.hospital],["City",item.city],["Treatment",item.treatment],["Admission",item.admissionDate||"Not recorded"],["Discharge",item.dischargeDate||"Not recorded"],["Case type",item.caseType]].map(([k,v])=><div key={k}><dt className="text-xs text-[#718079]">{k}</dt><dd className="mt-1 font-semibold">{v}</dd></div>)}</dl>
       <div className="mt-7 rounded-xl border border-[#e8efeb] bg-[#f8fbf9] p-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#718079]">Next case action</p><p className="mt-1 font-semibold text-[#164d40]">{item.nextAction}</p>
         {item.status==="Submitted / Intake Pending"&&<p className="mt-2 text-sm text-[#65756f]">Your case is waiting for the internal intake team to verify the case details and document list.</p>}

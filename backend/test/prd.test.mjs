@@ -32,10 +32,16 @@ const fakePolicyReader = {
   },
 };
 
+const { createHmac } = await import("node:crypto");
+const { RazorpayClient } = await import("../src/services/razorpay.ts");
+// Real signature checks with test secrets; only order creation is faked (no network).
+const razorpay = new RazorpayClient("rzp_test_key", "test-key-secret", "test-webhook-secret");
+let orders = 0;
+razorpay.createOrder = async ({ amountPaise }) => ({ id: `order_${++orders}`, amount: amountPaise, currency: "INR" });
 const sentMail = [];
 const fakeMailer = { async send(message) { sentMail.push(message); } };
 const { buildServices, useServicesForTesting, ensureDemoReferences } = await import("../src/container.ts");
-const services = buildServices({ store: "memory", seedDemoData: true, extractor: fakeExtractor, extractionMode: "ai", classifier: fakeClassifier, policyReader: fakePolicyReader, mailer: fakeMailer, reader: null, translator: null, fileKey: randomBytes(32), jobsMode: "inline" });
+const services = buildServices({ store: "memory", seedDemoData: true, extractor: fakeExtractor, extractionMode: "ai", classifier: fakeClassifier, policyReader: fakePolicyReader, mailer: fakeMailer, payments: razorpay, expertReviewFee: 499, reader: null, translator: null, fileKey: randomBytes(32), jobsMode: "inline" });
 await services.runner.ensureInitialised();
 await services.auth.ensureDemoUsers();
 await ensureDemoReferences(services);
@@ -332,4 +338,38 @@ test("upload safety scan refuses scripted or encrypted PDFs and images with hidd
   assert.equal((await call(`/documents/${doc.id}/file`, { method: "PUT", cookie: patient, raw: Buffer.from("%PDF-1.4 clean bill") })).status, 200);
   const stored = (await call("/state", { cookie: patient })).json.data.snapshot.documents.find((d) => d.id === doc.id);
   assert.equal(stored.scan.status, "clean");
+});
+
+test("expert-review fee: due after intake, blocks expert review, paid by verified checkout or webhook, waivable", async () => {
+  const patient = await signup("Pay Person");
+  const staff = await staffLogin();
+  const { caseId } = await newCase(patient);
+  await ok("accept", act(staff, "intakeDecision", caseId, "Accepted", [], ""));
+  let item = (await call("/state", { cookie: patient })).json.data.snapshot.cases.find((c) => c.id === caseId);
+  assert.equal(item.payment.status, "due");
+  assert.equal(item.payment.amount, 499);
+  const order = await call("/payments/orders", { method: "POST", cookie: patient, body: { caseId } });
+  assert.equal(order.status, 200, JSON.stringify(order.json));
+  assert.equal(order.json.data.amount, 49900);
+  const orderId = order.json.data.orderId;
+  assert.equal((await call("/payments/verify", { method: "POST", cookie: patient, body: { orderId, paymentId: "pay_1", signature: "forged" } })).status, 400);
+  // The webhook path (browser closed before returning): signed raw body.
+  const raw = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: "pay_1", order_id: orderId, amount: 49900, status: "captured" } } } });
+  assert.equal((await call("/payments/webhook", { method: "POST", raw, headers: { "content-type": "application/json", "x-razorpay-signature": "bad" } })).status, 400);
+  const sig = createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  assert.equal((await call("/payments/webhook", { method: "POST", raw, headers: { "content-type": "application/json", "x-razorpay-signature": sig } })).status, 200);
+  item = (await call("/state", { cookie: patient })).json.data.snapshot.cases.find((c) => c.id === caseId);
+  assert.equal(item.payment.status, "paid");
+  // Checkout verification of the same payment is idempotent.
+  const checkoutSig = createHmac("sha256", "test-key-secret").update(`${orderId}|pay_1`).digest("hex");
+  assert.equal((await call("/payments/verify", { method: "POST", cookie: patient, body: { orderId, paymentId: "pay_1", signature: checkoutSig } })).json.data.result.ok, true);
+
+  // A second case: staff cannot start the expert review until the fee is paid or waived.
+  const { caseId: second } = await newCase(patient);
+  await ok("accept 2", act(staff, "intakeDecision", second, "Accepted", [], ""));
+  const { mutateStore } = await import("../../src/lib/engine/store-core.ts"); void mutateStore;
+  await services.state.load().then(async (loaded) => { loaded.snapshot.cases.find((c) => c.id === second).status = "Under Automated Review"; await services.state.save(loaded.snapshot, loaded.rev); });
+  assert.equal((await act(staff, "updateCaseStatus", second, "Expert Review", "Review", "")).json.data.result.ok, false);
+  await ok("waive", act(staff, "waivePayment", { caseId: second, reason: "Hardship" }));
+  await ok("expert review", act(staff, "updateCaseStatus", second, "Expert Review", "Review", ""));
 });

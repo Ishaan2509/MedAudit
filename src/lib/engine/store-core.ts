@@ -1714,6 +1714,8 @@ export function updateCaseStatus(caseId:string,status:CaseStatus,nextAction:stri
   if(!item) return {ok:false,message:"Case not found"};
   if(!allowedTransitions[item.status]?.includes(status)) return {ok:false,message:"Not allowed in the current status"};
   if(PROTECTED_STATUSES.includes(status)) return {ok:false,message:`“${status}” is set only by the report, patient-action and outcome workflows and cannot be chosen manually`};
+  // The paid expert review starts only once its fee is paid or waived (PRD pricing; free when no fee is configured).
+  if((status==="Expert Review"||status==="Report Pending Approval")&&item.payment?.status==="due") return {ok:false,message:"The patient has not paid the expert-review fee yet. Wait for payment, or record a waiver first."};
   snapshot={...snapshot,cases:snapshot.cases.map((entry)=>entry.id===caseId?{...entry,status,nextAction,lastUpdated:now()}:entry)};
   addCaseEvent(caseId,{title:"Case status updated",detail:detail||`Status changed to ${status}.`,actor:"MedAudit operations",type:"manager"});
   persist(); emit(); return {ok:true,message:"Status updated"};
