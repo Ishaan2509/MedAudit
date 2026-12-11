@@ -12,12 +12,13 @@ import { MemoryReferenceStore, MongoReferenceStore, ReferenceCache, checksumOf, 
 import { JobQueue, MemoryJobStore, MongoJobStore } from "./services/jobs.js";
 import { GeminiDocumentClassifier, GeminiPolicyReader, type DocumentClassifier, type PolicyReader } from "./services/document-ai.js";
 import { registerJobHandlers } from "./services/document-jobs.js";
+import { MemoryDeliveryLog, MongoDeliveryLog, dispatchNotifications, type DeliveryLog } from "./services/notifier.js";
 import { DEMO_REFERENCE_DATASETS, DEMO_REFERENCE_ENTRIES } from "../../src/lib/engine/reference-demo.ts";
 
 /** Actions that read reference entries through the engine's synchronous lookup. */
 const REFERENCE_ACTIONS = new Set(["runCaseAudit", "setLineReferenceMatch"]);
 
-export interface Services { jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
+export interface Services { deliveries: DeliveryLog; jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
@@ -46,8 +47,10 @@ export function buildServices(options: BuildOptions = {}): Services {
   const jobs = new JobQueue(kind === "memory" ? new MemoryJobStore() : new MongoJobStore(), options.jobsMode ?? env.jobsMode);
   const classifier = options.classifier === undefined ? (extractionMode === "ai" ? new GeminiDocumentClassifier() : undefined) : options.classifier ?? undefined;
   const policyReader = options.policyReader === undefined ? (extractionMode === "ai" ? new GeminiPolicyReader() : undefined) : options.policyReader ?? undefined;
-  const services: Services = { jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
+  const deliveries = kind === "memory" ? new MemoryDeliveryLog() : new MongoDeliveryLog();
+  const services: Services = { deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
   registerJobHandlers(services);
+  jobs.register("dispatch-notifications", () => dispatchNotifications(services));
   return services;
 }
 

@@ -6,11 +6,19 @@ import { checksumOf } from "../store/reference-store.js";
 import type { Services } from "../container.js";
 import { env } from "../config/env.js";
 import { timingSafeEqual } from "node:crypto";
+import { dispatchNotifications } from "../services/notifier.js";
 
 const safeEqual = (a: string | undefined, b: string | undefined) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** Daily housekeeping steps registered by later features (reminders, retention). Each returns a short summary. */
 export type DailyTask = (services: Services) => Promise<string>;
-export const dailyTasks: Array<[string, DailyTask]> = [];
+export const dailyTasks: Array<[string, DailyTask]> = [
+  ["reminders", async (services) => {
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const outcome = await services.runner.runAction("recordReminders", [{ today }], { id: "system-scheduler", name: "Scheduler", role: "staff" }, { internal: true });
+    return outcome.body.message;
+  }],
+  ["notifications", async (services) => (await dispatchNotifications(services)).message],
+];
 import { parseReferenceCsv } from "../../../src/lib/engine/reference-lookup.ts";
 
 export const bad = (res: Response, status: number, code: string, message: string) =>

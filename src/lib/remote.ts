@@ -76,8 +76,11 @@ export async function refreshRemoteState() {
   return reply.status === 200;
 }
 
-export async function signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string; code?: string }> {
-  const reply = await request<{ user: ApiUser }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+export type SignInResult = { ok: true } | { ok: false; message: string; code?: string } | { ok: false; mfa: { token: string; enrolled: boolean }; message: string };
+export async function signIn(email: string, password: string): Promise<SignInResult> {
+  const reply = await request<{ user?: ApiUser; mfaRequired?: boolean; enrolled?: boolean; mfaToken?: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+  // Staff with an authenticator app: the password was right, the 6-digit code comes next.
+  if (reply.status === 200 && reply.data?.mfaRequired && reply.data.mfaToken) return { ok: false, mfa: { token: reply.data.mfaToken, enrolled: !!reply.data.enrolled }, message: "Enter the code from your authenticator app" };
   if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed", code: reply.code };
   authEpoch++;
   setSession(toSession(reply.data.user));
@@ -228,3 +231,18 @@ export async function apiResultCall<R extends ActionResult = ActionResult>(path:
   return reply.data?.result ?? ({ ok: false, message: reply.message ?? "The request could not be completed" } as R & Record<string, unknown>);
 }
 export const API_BASE = BASE;
+
+/** Staff authenticator app: returns the secret to add to the app (setup), then a code finishes sign-in or enrolment. */
+export async function startMfaSetup(mfaToken?: string): Promise<{ ok: true; secret: string; otpauthUrl: string } | { ok: false; message: string }> {
+  const reply = await request<{ secret: string; otpauthUrl: string }>("/auth/mfa/setup", { method: "POST", body: JSON.stringify({ mfaToken }) });
+  return reply.status === 200 && reply.data ? { ok: true, ...reply.data } : { ok: false, message: reply.message ?? "Could not start the setup" };
+}
+export async function verifyMfaCode(code: string, mfaToken?: string): Promise<{ ok: boolean; message: string }> {
+  const reply = await request<{ user: ApiUser }>("/auth/mfa/verify", { method: "POST", body: JSON.stringify({ mfaToken, code }) });
+  if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "That code did not work" };
+  authEpoch++;
+  setSession(toSession(reply.data.user));
+  await Promise.all([refreshRemoteState(), refreshMe()]);
+  return { ok: true, message: "Signed in" };
+}
+export async function getMfaStatus() { return (await request<{ needed: boolean; enrolled: boolean; required: boolean }>("/auth/mfa/status")).data; }

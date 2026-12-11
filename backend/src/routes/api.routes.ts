@@ -15,6 +15,8 @@ import type { AuthUser } from "../../../src/lib/actions-meta.ts";
 import { hasCaseAccess, todayIST, validateUploadFile, type StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
 import { renderReportHtml } from "../../../src/lib/report-export.ts";
 import { prdRouter } from "./prd.routes.js";
+import { bad, sendAuthError, setSessionCookie } from "./http.js";
+import { accountRouter } from "./account.routes.js";
 import { SYSTEM_USER, classifyByFileName, hasExpectedSignature, runExtraction, runSupportingRead } from "../services/document-jobs.js";
 import { INSURANCE_DOCUMENT_TYPES } from "../../../src/lib/engine/documents-ext.ts";
 
@@ -42,15 +44,6 @@ const GOOGLE_COOKIE = "medaudit_google";
 /** Only same-site paths are accepted as the place to land after Google sign-in. */
 const safeNext = (value: unknown) => typeof value === "string" && /^\/(?!\/)[\w\-./?=&%]*$/.test(value) ? value : undefined;
 
-function setSessionCookie(res: Response, token: string, maxAgeSeconds: number) {
-  res.cookie(COOKIE_NAME, token, { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: maxAgeSeconds * 1000, path: "/" });
-}
-const bad = (res: Response, status: number, code: string, message: string) =>
-  res.status(status).json({ error: { code, message, requestId: res.locals.requestId } });
-const sendAuthError = (res: Response, error: unknown) => {
-  if (error instanceof AuthError) { bad(res, error.status, error.code, error.message); return true; }
-  return false;
-};
 
 /** Owner, active caregiver or staff. Everyone else gets the same 404 as for a case that does not exist. */
 function canSeeCase(snapshot: StoreSnapshot, caseId: string | undefined, user: AuthUser) {
@@ -71,7 +64,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.get("/auth/options", async (_req, res) => {
     const { google, extractionMode, mailer } = await getServices();
-    res.json({ data: { google: !!google, email: !!mailer, extractionMode } });
+    res.json({ data: { google: !!google, email: !!mailer, extractionMode, staffMfaRequired: env.staffMfaRequired, expertReviewFee: env.razorpay?.feeInr ?? 0 } });
   });
 
   /** Sends one of the account emails. A failed send is logged, never shown to the person (it would reveal whether an account exists). */
@@ -152,6 +145,9 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const { auth } = await getServices();
     try {
       const session = await auth.login(body.data.email, body.data.password);
+      const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
+      // Staff with an authenticator app (or when it is required) get a short-lived token for the second step, not a session.
+      if (mfa.needed) return void res.json({ data: { mfaRequired: true, enrolled: mfa.enrolled, mfaToken: auth.signMfaToken(session.user.id) } });
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       res.json({ data: { user: session.user } });
     } catch (error) {
@@ -181,6 +177,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
     try {
       const profile = await google.exchange({ code: req.query.code, redirectUri: googleRedirectUri(req), codeVerifier: saved.verifier });
       const session = await auth.signInWithGoogle(profile);
+      const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
+      if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       const home = session.user.role === "staff" ? "/admin/dashboard" : "/dashboard";
       const next = saved.next && (session.user.role === "staff") === saved.next.startsWith("/admin") ? saved.next : home;
@@ -201,7 +199,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.get("/auth/me", requireUser, async (req, res) => {
     const { auth } = await getServices();
-    res.json({ data: { user: req.user, ...(await auth.getMe(req.user!.id)) } });
+    res.json({ data: { user: req.user, ...(await auth.getMe(req.user!.id)), contact: await auth.contactOf(req.user!.id) } });
   });
 
   // Language and notification channels are saved on the account, not in one browser (PRD FR-035, FR-036).
@@ -230,7 +228,13 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const { runner } = services;
     const user = req.user!;
     const name = String(req.params.name);
+    const notificationsBefore = await runner.read((state) => state.notifications.length);
     const outcome = await runner.runAction(name, body.data.args, user);
+    // New in-app notifications are also delivered by email, per each person's preferences.
+    if (outcome.body.ok && services.mailer && (await runner.read((state) => state.notifications.length)) > notificationsBefore) {
+      await services.jobs.enqueue("dispatch-notifications", "all");
+      await kickJobs(services, res);
+    }
     // Accepting a case at intake queues automated extraction (and, for insured cases, reading the policy documents).
     if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.extractionMode === "ai") {
       const caseId = String(body.data.args[0]);
@@ -416,6 +420,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     res.send(file.data);
   });
 
+  router.use(accountRouter(getServices));
   router.use(prdRouter(getServices));
   return router;
 }

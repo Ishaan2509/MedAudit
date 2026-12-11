@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
  * (`after()` in src/app/api/v1/[...path]/route.ts), and a daily cron sweeps anything left over. Elsewhere (tests,
  * the standalone API server) jobs run inline before the response, exactly as before.
  */
-export type JobType = "extract-bill" | "read-supporting" | "classify-document" | "read-policy";
+export type JobType = "extract-bill" | "read-supporting" | "classify-document" | "read-policy" | "dispatch-notifications" | "purge-case" | "scan-upload";
 export interface Job {
   id: string; type: JobType; caseId: string; documentId?: string;
   status: "queued" | "running" | "done" | "failed";

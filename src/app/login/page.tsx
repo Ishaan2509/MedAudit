@@ -8,6 +8,7 @@ import Link from "next/link";
 import { API_MODE, getAuthOptions, googleSignInUrl, register, resendVerification, signIn, type AuthOptions } from "@/lib/remote";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { MfaStep } from "@/components/prd/MfaStep";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Messages for ?error=… set by the server when "Continue with Google" does not complete.
@@ -47,6 +48,8 @@ function LoginForm() {
   // After sign-up (or a sign-in attempt before confirming) the address we emailed, so the person can ask for another link.
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [options, setOptions] = useState<AuthOptions | null>(null);
+  // Staff second step; Google sign-in comes back with ?mfa=<token>&enrolled=0|1.
+  const [mfa, setMfa] = useState<{ token: string; enrolled: boolean } | null>(() => { const token = searchParams.get("mfa"); return token ? { token, enrolled: searchParams.get("enrolled") === "1" } : null; });
   const showDemoLogins = !API_MODE || process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === "true";
   useEffect(() => { if (API_MODE) void getAuthOptions().then(setOptions); }, []);
   useEffect(() => {
@@ -72,6 +75,7 @@ function LoginForm() {
     const result = creating ? await register(name, email.trim(), password) : await signIn(email.trim(), password);
     setBusy(false);
     if (!result.ok) {
+      if ("mfa" in result) { setMfa(result.mfa); return; }
       if ("code" in result && result.code === "EMAIL_NOT_VERIFIED") setPendingEmail(email.trim());
       toast.error(result.message);
       return;
@@ -91,6 +95,7 @@ function LoginForm() {
   };
   const apiDemo = async (demoEmail: string) => {
     setBusy(true); const result = await signIn(demoEmail, "Demo@12345"); setBusy(false);
+    if (!result.ok && "mfa" in result) { setMfa(result.mfa); return; }
     if (!result.ok) { toast.error(result.message); return; }
     landAfterSignIn();
   };
@@ -116,11 +121,12 @@ function LoginForm() {
             <p className="mt-1">We sent a link to <b>{pendingEmail}</b>. Open it to finish setting up your account, then sign in here. Check your spam folder if it does not arrive.</p>
             <button type="button" onClick={() => void resend()} className="mt-2 text-sm font-semibold text-[#1e7a5f] underline">Resend the email</button>
           </div> : null}
-          {API_MODE && options?.google ? <>
+          {mfa ? <MfaStep token={mfa.token} enrolled={mfa.enrolled} onDone={landAfterSignIn} onCancel={() => { setMfa(null); router.replace("/login"); }}/> : null}
+          {!mfa && API_MODE && options?.google ? <>
             <a href={googleSignInUrl(nextPath)} className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#dce7e1] bg-white text-sm font-semibold text-[#26352f] hover:bg-[#f8fbf9]"><GoogleIcon />Continue with Google</a>
             <div className="mt-6 flex items-center gap-3 text-xs text-[#98a49f]"><span className="h-px flex-1 bg-[#e3ebe7]" />or use your email<span className="h-px flex-1 bg-[#e3ebe7]" /></div>
           </> : null}
-          <form className={`${API_MODE && options?.google ? "mt-6" : "mt-8"} space-y-5`} onSubmit={(e) => { e.preventDefault(); if (API_MODE) { void apiSubmit(); return; } if (!validEmail()) return; if (!password.trim()) { toast.error("Enter the demo password"); return; } toast.success("Signed in to the patient demo"); go("patient"); }}>
+          <form hidden={!!mfa} className={`${API_MODE && options?.google ? "mt-6" : "mt-8"} space-y-5`} onSubmit={(e) => { e.preventDefault(); if (API_MODE) { void apiSubmit(); return; } if (!validEmail()) return; if (!password.trim()) { toast.error("Enter the demo password"); return; } toast.success("Signed in to the patient demo"); go("patient"); }}>
             {API_MODE && creating ? <label className="block text-sm font-semibold">Full name<input className="mt-2 h-12 w-full rounded-xl border border-[#dce7e1] bg-white px-3 font-normal outline-none focus:border-[#1e7a5f]" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></label> : null}
             <label className="block text-sm font-semibold">Email<div className={`mt-2 ${field}`}><input type="email" className="h-full flex-1 font-normal outline-none" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} aria-label="Email" /></div></label>
             <label className="block text-sm font-semibold">Password<div className={`mt-2 ${field}`}><input type={show ? "text" : "password"} className="h-full flex-1 font-normal outline-none" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={creating ? "new-password" : "current-password"} aria-label="Password" /><button type="button" onClick={() => setShow(!show)} aria-label="Toggle password">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>

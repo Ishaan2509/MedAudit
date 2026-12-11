@@ -9,6 +9,7 @@ import * as X from "./engine/extensions.ts";
 import * as R from "./engine/reference-admin.ts";
 import * as D from "./engine/documents-ext.ts";
 import * as A from "./engine/assistance.ts";
+import * as M from "./engine/reminders.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -93,6 +94,7 @@ export const localActions = {
   recordOutboundCommunication: A.recordOutboundCommunication,
   raiseSafetyFlag: A.raiseSafetyFlag,
   handleSafetyFlag: A.handleSafetyFlag,
+  recordReminders: M.recordReminders,
 } as const;
 
 export type LocalActions = typeof localActions;

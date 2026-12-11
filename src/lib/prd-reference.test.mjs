@@ -143,3 +143,16 @@ test("hardship letter leaves income out unless the patient opts in; scripts avoi
   assert.ok(scripts.every((s) => !/fraud|cheat|\bsue\b|police/i.test(s.lines.join(" "))));
   assert.ok(!scripts.some((s) => s.id === "insurer-deductions"));
 });
+
+// ── reminders (FR-025, FR-035) ──
+test("reminders: ombudsman deadline, waiting on the patient, instalments; ids are stable", async () => {
+  const R = await import("./engine/reminders.ts");
+  const { DEFAULT_DEADLINE_RULES } = await import("./engine/store-core.ts");
+  assert.equal(R.isoDay("23 Nov 2026, 09:40"), "2026-11-23");
+  const base = { id: "C1", ownerId: "u1", status: "Needs User Confirmation", lastUpdated: "01 Dec 2026", events: [] };
+  const plan = { status: "agreed by provider", schedule: [{ number: 1, dueDate: "2026-12-07", principal: 1, interest: 0, amount: 1 }] };
+  const snap = { deadlineRules: DEFAULT_DEADLINE_RULES, cases: [{ ...base, assistance: { paymentPlan: plan } }, { ...base, id: "C2", status: "Resolved" }] };
+  const due = R.computeReminders(snap, "2026-12-04");
+  assert.deepEqual(due.map((r) => r.id).sort(), ["REM-C1-instalment-1-2026-12-07", "REM-C1-waiting-confirm-2026-12-01-3"]);
+  assert.deepEqual(R.computeReminders(snap, "2026-12-05"), []);
+});

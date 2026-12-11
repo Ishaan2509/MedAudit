@@ -4,6 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AuthUser, Role } from "../../../src/lib/actions-meta.ts";
 import { emailKeyOf, type UserPreferences, type UserRecord, type UserStore } from "../store/user-store.js";
 import type { GoogleProfile } from "./google.js";
+import { newTotpSecret, openSecret, otpauthUrl, sealSecret, verifyTotp } from "./totp.js";
+import type { StaffRole } from "../../../src/lib/engine/prd-types.ts";
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -75,10 +77,10 @@ export class AuthService {
   }
 
   // ── email links: stateless signed tokens, one purpose each ──
-  private signPurpose(purpose: "verify" | "reset", claims: Record<string, string>, ttl: number) {
+  private signPurpose(purpose: "verify" | "reset" | "mfa", claims: Record<string, string>, ttl: number) {
     return jwt.sign({ p: purpose, ...claims }, this.secret, { expiresIn: ttl, algorithm: "HS256" });
   }
-  private readPurpose(token: string | undefined, purpose: "verify" | "reset") {
+  private readPurpose(token: string | undefined, purpose: "verify" | "reset" | "mfa") {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
@@ -184,6 +186,7 @@ export class AuthService {
       id: user.id, name: user.name, role: user.role, emailHint: maskEmail(user.email), createdAt: user.createdAt,
       signIn: [user.passwordHash ? "password" : "", user.googleSub ? "Google" : ""].filter(Boolean).join(" + ") || "none",
       locked: !!user.lockedUntil && user.lockedUntil > Date.now(),
+      staffRole: user.role === "staff" ? (user.staffRole ?? "admin") : undefined, mfa: user.role === "staff" ? !!user.mfa?.enabledAt : undefined,
     }));
   }
 
@@ -231,12 +234,62 @@ export class AuthService {
     }
   }
 
+  // ── staff second factor (TOTP) ──
+  /** Whether this account must pass a second factor before it gets a session. */
+  async mfaStatus(userId: string, required: boolean) {
+    const user = await this.users.findById(userId);
+    const enrolled = !!user?.mfa?.enabledAt;
+    return { needed: user?.role === "staff" && (enrolled || required), enrolled };
+  }
+  /** A 10-minute token proving the password step passed; it is not a session token. */
+  signMfaToken(userId: string) { return this.signPurpose("mfa", { uid: userId }, 10 * 60); }
+  readMfaToken(token: string | undefined) { return this.readPurpose(token, "mfa")?.uid; }
+  async startMfaSetup(userId: string) {
+    const user = await this.users.findById(userId);
+    if (!user || user.role !== "staff") throw new AuthError(403, "Only staff accounts use an authenticator app");
+    if (user.mfa?.enabledAt) throw new AuthError(409, "An authenticator app is already set up for this account");
+    const secret = newTotpSecret();
+    await this.users.update(userId, { mfa: { secret: sealSecret(secret, this.secret) } });
+    return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
+  }
+  /** Checks a 6-digit code; the first correct code also completes enrolment. Locks after repeated failures like passwords. */
+  async verifyMfa(userId: string, code: string) {
+    const user = await this.users.findById(userId);
+    if (!user?.mfa?.secret) throw new AuthError(400, "Set up an authenticator app first");
+    if (user.lockedUntil && user.lockedUntil > Date.now()) throw new AuthError(429, "Too many failed attempts. Try again in a few minutes.");
+    const step = verifyTotp(openSecret(user.mfa.secret, this.secret), code.trim(), user.mfa.lastStep ?? -1);
+    if (step === undefined) {
+      const failedAttempts = user.failedAttempts + 1;
+      await this.users.update(user.id, failedAttempts >= MAX_FAILED ? { failedAttempts: 0, lockedUntil: Date.now() + LOCK_MS } : { failedAttempts });
+      throw new AuthError(401, "That code is not correct. Check the time on your phone and use the newest code.");
+    }
+    await this.users.update(user.id, { failedAttempts: 0, mfa: { ...user.mfa, lastStep: step, enabledAt: user.mfa.enabledAt ?? Date.now() } });
+    return this.sessionFor(user);
+  }
+  /** Admin reset (lost phone): the person enrols again at next sign-in. */
+  async resetMfa(userId: string) { await this.users.update(userId, { mfa: undefined }); }
+
+  async contactOf(userId: string) {
+    const user = await this.users.findById(userId);
+    return user ? { email: user.email, staffRole: user.role === "staff" ? (user.staffRole ?? "admin") : undefined, mfaEnabled: !!user.mfa?.enabledAt } : undefined;
+  }
+  async setStaffRole(userId: string, role: StaffRole) {
+    const user = await this.users.findById(userId);
+    if (!user || user.role !== "staff") throw new AuthError(404, "Staff account not found");
+    await this.users.update(userId, { staffRole: role });
+  }
+  async staffRoleOf(userId: string): Promise<StaffRole | undefined> {
+    const user = await this.users.findById(userId);
+    return user?.role === "staff" ? (user.staffRole ?? "admin") : undefined;
+  }
+  async deleteAccount(userId: string) { await this.users.remove(userId); }
+
   /** Provision a staff account (CLI / seed script). A staff member may later also link Google with the same email. */
-  async createStaff(input: { id?: string; name: string; email: string; password: string }) {
+  async createStaff(input: { id?: string; name: string; email: string; password: string; staffRole?: StaffRole }) {
     const email = normaliseEmail(input.email);
     if (!isEmail(email)) throw new AuthError(400, "Enter a valid email address");
     if (input.password.length < 12) throw new AuthError(400, "Staff passwords must be at least 12 characters");
-    const record: UserRecord = { id: input.id ?? `staff-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "staff", email, emailKey: emailKeyOf(email), emailVerified: true, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now() };
+    const record: UserRecord = { id: input.id ?? `staff-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "staff", email, emailKey: emailKeyOf(email), emailVerified: true, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now(), staffRole: input.staffRole };
     if (!(await this.users.create(record))) throw new AuthError(409, "An account with this email already exists");
     return publicUser(record);
   }

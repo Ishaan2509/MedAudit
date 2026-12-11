@@ -32,8 +32,10 @@ const fakePolicyReader = {
   },
 };
 
+const sentMail = [];
+const fakeMailer = { async send(message) { sentMail.push(message); } };
 const { buildServices, useServicesForTesting, ensureDemoReferences } = await import("../src/container.ts");
-const services = buildServices({ store: "memory", seedDemoData: true, extractor: fakeExtractor, extractionMode: "ai", classifier: fakeClassifier, policyReader: fakePolicyReader, reader: null, translator: null, fileKey: randomBytes(32), jobsMode: "inline" });
+const services = buildServices({ store: "memory", seedDemoData: true, extractor: fakeExtractor, extractionMode: "ai", classifier: fakeClassifier, policyReader: fakePolicyReader, mailer: fakeMailer, reader: null, translator: null, fileKey: randomBytes(32), jobsMode: "inline" });
 await services.runner.ensureInitialised();
 await services.auth.ensureDemoUsers();
 await ensureDemoReferences(services);
@@ -53,9 +55,14 @@ const act = (cookie, name, ...args) => call(`/actions/${name}`, { method: "POST"
 const ok = async (label, promise) => { const r = await promise; assert.equal(r.json.data?.result?.ok, true, `${label}: ${JSON.stringify(r.json).slice(0, 600)}`); return r.json.data; };
 let people = 0;
 async function signup(name) {
-  const r = await call("/auth/register", { method: "POST", body: { name, email: `prd${++people}@example.com`, password: "long-enough-1" } });
+  const email = `prd${++people}@example.com`;
+  const r = await call("/auth/register", { method: "POST", body: { name, email, password: "long-enough-1" } });
   assert.equal(r.status, 201, JSON.stringify(r.json));
-  return cookieOf(r);
+  if (r.setCookie) return cookieOf(r);
+  // Email is switched on in this suite, so the address must be confirmed first (as if the link was opened).
+  const user = await services.auth.findUserByEmail(email);
+  await services.users.update(user.id, { emailVerified: true });
+  return cookieOf(await call("/auth/login", { method: "POST", body: { email, password: "long-enough-1" } }));
 }
 let staffCount = 0;
 async function staffLogin(name) {
@@ -179,4 +186,46 @@ test("assistance: consented screening, hardship letter, payment plan needs provi
   await ok("handle", act(staff, "handleSafetyFlag", { caseId, flagId: item.safetyFlags[0].id, note: "Called the patient and the hospital's patient relations desk." }));
   // FR-029 is off unless the feature flag is set.
   assert.equal((await act(patient, "grantNegotiationAuthorization", { caseId, scope: ["bill"], recipients: ["City Hospital"], days: 10, signedName: "Assist Person", feeDisclosureAccepted: true })).json.data.result.ok, false);
+});
+
+test("new notifications are emailed once, with no case details", async () => {
+  const patient = await signup("Notify Person");
+  const staff = await staffLogin();
+  const { caseId } = await newCase(patient, { patient: "Notify Person", treatment: "Confidential procedure" });
+  const r = await act(staff, "intakeDecision", caseId, "More Information Required", ["Discharge summary"], "Please upload the discharge summary");
+  assert.equal(r.json.data.result.ok, true, JSON.stringify(r.json));
+  const mail = sentMail.filter((m) => m.text.includes(caseId));
+  assert.ok(mail.length >= 1);
+  assert.ok(mail.every((m) => !m.text.includes("Confidential") && !m.html.includes("Confidential") && !m.text.includes("discharge")));
+  const count = sentMail.length;
+  await call("/cron/daily", { headers: { authorization: "Bearer cron-secret-for-tests" } });
+  assert.equal(sentMail.length, count, "nothing is sent twice");
+  // Turning email updates off stops them.
+  assert.equal((await call("/auth/me/preferences", { method: "PUT", cookie: patient, body: { language: "English", email: false } })).status, 200);
+  await act(staff, "intakeDecision", caseId, "More Information Required", ["Prescription"], "Please upload the prescription");
+  assert.equal(sentMail.length, count);
+});
+
+test("staff authenticator app: setup, second step at sign-in, code reuse blocked", async () => {
+  const { totpAt } = await import("../src/services/totp.ts");
+  const email = "mfa-staff@medaudit.example";
+  await services.auth.createStaff({ name: "MFA Staff", email, password: "long-staff-password" });
+  const first = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
+  const cookie = cookieOf(first);
+  const setup = await call("/auth/mfa/setup", { method: "POST", cookie, body: {} });
+  assert.equal(setup.status, 200, JSON.stringify(setup.json));
+  const secret = setup.json.data.secret;
+  assert.match(setup.json.data.otpauthUrl, /^otpauth:\/\/totp\//);
+  const step = Math.floor(Date.now() / 30_000);
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", cookie, body: { code: totpAt(secret, step) } })).status, 200);
+  // Next sign-in needs the second step; the password alone gives no session.
+  const login = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
+  assert.equal(login.json.data.mfaRequired, true);
+  assert.equal(login.setCookie, null);
+  const token = login.json.data.mfaToken;
+  assert.equal((await call("/state", { headers: { cookie: `medaudit_session=${token}` } })).status, 401, "the MFA token is not a session");
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", body: { mfaToken: token, code: totpAt(secret, step) } })).status, 401, "a used code cannot be reused");
+  const ok2 = await call("/auth/mfa/verify", { method: "POST", body: { mfaToken: token, code: totpAt(secret, step + 1) } });
+  assert.equal(ok2.status, 200, JSON.stringify(ok2.json));
+  assert.ok(ok2.setCookie.includes("medaudit_session="));
 });

@@ -34,6 +34,16 @@ const envSchema = z.object({
   JOBS_MODE: z.enum(["inline", "deferred"]).optional(),
   /** Vercel Cron sends "Authorization: Bearer <CRON_SECRET>" to /api/v1/cron/daily. */
   CRON_SECRET: z.string().optional(),
+  /** "true" makes every staff account set up an authenticator app before it can use the workbench. */
+  STAFF_MFA_REQUIRED: z.enum(["true", "false"]).default("false"),
+  /** Razorpay (test or live keys) for the expert-review fee. Without keys expert review is free. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  EXPERT_REVIEW_FEE_INR: z.coerce.number().min(0).max(100_000).default(0),
+  /** Optional malware scanner (e.g. a ClamAV REST service) called with each upload. Built-in PDF/image checks always run. */
+  MALWARE_SCAN_URL: z.preprocess((value) => (value === "" ? undefined : value), z.string().url().optional()),
+  MALWARE_SCAN_TOKEN: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -78,4 +88,6 @@ export const env = {
   googleEnabled: !!parsed.data.GOOGLE_CLIENT_ID && !!parsed.data.GOOGLE_CLIENT_SECRET,
   appUrl: (parsed.data.APP_URL as string | undefined)?.replace(/\/+$/, ""),
   jobsMode: parsed.data.JOBS_MODE ?? (process.env.VERCEL ? "deferred" : "inline"),
+  staffMfaRequired: parsed.data.STAFF_MFA_REQUIRED === "true",
+  razorpay: parsed.data.RAZORPAY_KEY_ID && parsed.data.RAZORPAY_KEY_SECRET && parsed.data.EXPERT_REVIEW_FEE_INR > 0 ? { keyId: parsed.data.RAZORPAY_KEY_ID, keySecret: parsed.data.RAZORPAY_KEY_SECRET, webhookSecret: parsed.data.RAZORPAY_WEBHOOK_SECRET, feeInr: parsed.data.EXPERT_REVIEW_FEE_INR } : undefined,
 };

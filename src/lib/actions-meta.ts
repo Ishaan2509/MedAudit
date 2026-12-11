@@ -122,4 +122,5 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   recordOutboundCommunication: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   raiseSafetyFlag: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
   handleSafetyFlag: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  recordReminders: { roles: STAFF, internal: true },
 };

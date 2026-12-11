@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import type { Role } from "../../../src/lib/actions-meta.ts";
+import type { StaffRole } from "../../../src/lib/engine/prd-types.ts";
 
 /** Lower-cases, and for Gmail / Googlemail removes dots and "+tags" (they all deliver to the same mailbox). */
 export function emailKeyOf(raw: string) {
@@ -29,6 +30,10 @@ export interface UserRecord {
   googleSub?: string;
   failedAttempts: number; lockedUntil?: number; createdAt: number;
   preferences?: UserPreferences;
+  /** Staff sub-role (PRD §5.2). Staff accounts created before roles existed act as "admin". */
+  staffRole?: StaffRole;
+  /** TOTP second factor for staff: the secret is encrypted at rest; lastStep blocks code reuse. */
+  mfa?: { secret: string; enabledAt?: number; lastStep?: number };
 }
 export interface UserStore {
   /** Prepares storage (indexes). Safe to call more than once. */
@@ -39,6 +44,8 @@ export interface UserStore {
   create(user: UserRecord): Promise<boolean>;
   update(id: string, patch: Partial<UserRecord>): Promise<void>;
   list(): Promise<UserRecord[]>;
+  /** Permanently removes the account (account deletion, PRD privacy requirements). */
+  remove(id: string): Promise<void>;
 }
 
 export class MemoryUserStore implements UserStore {
@@ -53,12 +60,14 @@ export class MemoryUserStore implements UserStore {
     for (const [key, value] of Object.entries(patch)) { if (value === undefined) delete user[key]; else user[key] = value; }
   }
   async list() { return [...this.users.values()].map((u) => ({ ...u })); }
+  async remove(id: string) { this.users.delete(id); }
 }
 
 const userSchema = new mongoose.Schema({
   _id: String, name: String, role: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
   failedAttempts: Number, lockedUntil: Number, createdAt: Number,
   preferences: { language: String, email: Boolean },
+  staffRole: String, mfa: { secret: String, enabledAt: Number, lastStep: Number },
 }, { versionKey: false, autoIndex: false });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const UserModel = (mongoose.models.AppUser ?? mongoose.model("AppUser", userSchema)) as mongoose.Model<any>;
@@ -100,5 +109,6 @@ export class MongoUserStore implements UserStore {
     for (const [key, value] of Object.entries(patch)) { if (value === undefined) unset[key] = 1; else set[key] = value; }
     await UserModel.updateOne({ _id: id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
   }
-  async list() { return (await UserModel.find({}, { passwordHash: 0 }).sort({ createdAt: -1 }).limit(1000).lean()).map((doc) => toRecord(doc as Record<string, unknown>)!).filter(Boolean); }
+  async remove(id: string) { await UserModel.deleteOne({ _id: id }); }
+  async list() { return (await UserModel.find({}, { passwordHash: 0, mfa: 0 }).sort({ createdAt: -1 }).limit(1000).lean()).map((doc) => toRecord(doc as Record<string, unknown>)!).filter(Boolean); }
 }

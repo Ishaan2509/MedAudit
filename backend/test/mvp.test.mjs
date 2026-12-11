@@ -88,7 +88,7 @@ async function googleRoundTrip(profile, next) {
 
 test("email accounts: register, sign in (any letter case), wrong password, no phone numbers anywhere", async () => {
   const options = (await call("/auth/options")).json.data;
-  assert.deepEqual(Object.keys(options).sort(), ["email", "extractionMode", "google"]);
+  assert.deepEqual(Object.keys(options).sort(), ["email", "expertReviewFee", "extractionMode", "google", "staffMfaRequired"]);
   assert.equal(options.google, true);
   assert.equal((await call("/auth/register", { method: "POST", body: { name: "Bad", email: "not-an-email", password: "long-enough-1" } })).status, 400);
   const first = await call("/auth/register", { method: "POST", body: { name: "Mail User", email: "Mail.User@Example.com", password: "long-enough-1" } });
@@ -96,7 +96,9 @@ test("email accounts: register, sign in (any letter case), wrong password, no ph
   assert.equal((await call("/auth/register", { method: "POST", body: { name: "Again", email: "mail.user@example.com", password: "long-enough-1" } })).status, 409);
   assert.equal((await call("/auth/login", { method: "POST", body: { email: "MAIL.USER@example.com", password: "long-enough-1" } })).status, 200);
   assert.equal((await call("/auth/login", { method: "POST", body: { email: "mail.user@example.com", password: "wrong-password" } })).status, 401);
-  for (const path of ["/auth/otp/request", "/auth/otp/verify", "/auth/mfa/verify"]) assert.equal((await call(path, { method: "POST", body: {} })).status, 404, `${path} is gone`);
+  for (const path of ["/auth/otp/request", "/auth/otp/start", "/auth/otp/verify", "/auth/me/phone/start"]) assert.equal((await call(path, { method: "POST", body: {} })).status, 404, `${path} does not exist`);
+  // The staff authenticator-app step needs a token from the password step.
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", body: {} })).status, 401);
 });
 
 test("Google sign-in: new patient account, PKCE and state checked, existing email linked, unverified email refused", async () => {
