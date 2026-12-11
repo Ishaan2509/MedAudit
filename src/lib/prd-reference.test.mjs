@@ -106,3 +106,40 @@ test("finding classes follow the PRD taxonomy", () => {
   assert.equal(findingClass({ category: "Incorrect pricing", title: "x", outcome: "Confirmed discrepancy" }), "Policy / authorization mismatch");
   assert.equal(findingClass({ category: "Anything", title: "x", outcome: "Insufficient evidence" }), "Insufficient evidence");
 });
+
+// ── financial assistance (FR-028 – FR-032) ──
+const A = await import("./engine/assistance.ts");
+test("payment plan schedule adds up to the paisa, with and without interest", () => {
+  const flat = A.computePaymentPlan({ principal: 10000, months: 3, annualInterestPercent: 0, upfrontFee: 0, firstDueDate: "2027-01-31" });
+  assert.deepEqual(flat.schedule.map((r) => r.amount), [3333.33, 3333.33, 3333.34]);
+  assert.deepEqual(flat.schedule.map((r) => r.dueDate), ["2027-01-31", "2027-02-28", "2027-03-31"]);
+  assert.equal(flat.totalPayable, 10000);
+  const withInterest = A.computePaymentPlan({ principal: 50000, months: 12, annualInterestPercent: 12, upfrontFee: 500, firstDueDate: "2027-01-05" });
+  const principalSum = Math.round(withInterest.schedule.reduce((s, r) => s + r.principal * 100, 0));
+  assert.equal(principalSum, 5000000);
+  assert.equal(withInterest.schedule[0].interest, 500);
+  assert.ok(Math.abs(withInterest.schedule[0].amount - 4442.44) < 0.02);
+  assert.equal(withInterest.totalPayable, Math.round((50000 + withInterest.totalInterest + 500) * 100) / 100);
+  assert.equal(A.computePaymentPlan({ principal: 100, months: 0, annualInterestPercent: 0, upfrontFee: 0, firstDueDate: "2027-01-01" }).error, "Choose between 1 and 60 monthly instalments");
+});
+test("scheme screening never rules out on unknown answers", async () => {
+  const { DEFAULT_SCHEME_RULES } = await import("./engine/scheme-data.ts");
+  const none = A.screenSchemes(DEFAULT_SCHEME_RULES, {});
+  assert.ok(none.every((r) => r.verdict !== "unlikely"));
+  const senior = A.screenSchemes(DEFAULT_SCHEME_RULES, { ageOfPatient: 74 });
+  assert.equal(senior.find((r) => r.schemeId === "SCH-VAYVANDANA").verdict, "potentially relevant");
+  const young = A.screenSchemes(DEFAULT_SCHEME_RULES, { ageOfPatient: 30, employment: "private" });
+  assert.equal(young.find((r) => r.schemeId === "SCH-VAYVANDANA").verdict, "unlikely");
+  assert.equal(young.find((r) => r.schemeId === "SCH-CGHS").verdict, "unlikely");
+  assert.ok(!young.some((r) => r.schemeId === "SCH-CMCHIS"), "state schemes only for that state");
+  assert.ok(A.screenSchemes(DEFAULT_SCHEME_RULES, { state: "Tamil Nadu" }).some((r) => r.schemeId === "SCH-CMCHIS"));
+});
+test("hardship letter leaves income out unless the patient opts in; scripts avoid accusations", () => {
+  const item = { id: "C1", hospital: "City Hospital", patient: "Asha", billAmount: 90000, treatment: "Surgery", caseType: "Self-pay" };
+  const base = { requestType: "discount", circumstances: "I am the only earner in my family.", requestedRemedy: "A 30% reduction", incomeBand: "10k-25k", householdSize: 4, includeIncome: false, letter: "", updatedAt: "" };
+  assert.ok(!A.hardshipLetter(item, base).includes("income"));
+  assert.match(A.hardshipLetter(item, { ...base, includeIncome: true }), /₹10,000–25,000/);
+  const scripts = A.negotiationScripts(item, [{ description: "Pharmacy", amountAtIssue: 400 }]);
+  assert.ok(scripts.every((s) => !/fraud|cheat|\bsue\b|police/i.test(s.lines.join(" "))));
+  assert.ok(!scripts.some((s) => s.id === "insurer-deductions"));
+});

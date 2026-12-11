@@ -8,6 +8,7 @@ import * as F from "./mock.ts";
 import * as X from "./engine/extensions.ts";
 import * as R from "./engine/reference-admin.ts";
 import * as D from "./engine/documents-ext.ts";
+import * as A from "./engine/assistance.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -80,6 +81,18 @@ export const localActions = {
   recordDocumentClassification: D.recordDocumentClassification,
   confirmDocumentType: D.confirmDocumentType,
   recordPolicyReading: D.recordPolicyReading,
+  // financial assistance, negotiation support and safety (FR-028 – FR-032)
+  saveAssistanceScreening: A.saveAssistanceScreening,
+  clearAssistanceData: A.clearAssistanceData,
+  saveHardshipRequest: A.saveHardshipRequest,
+  approveHardshipLetter: A.approveHardshipLetter,
+  savePaymentPlan: A.savePaymentPlan,
+  updatePaymentPlanStatus: A.updatePaymentPlanStatus,
+  grantNegotiationAuthorization: A.grantNegotiationAuthorization,
+  revokeNegotiationAuthorization: A.revokeNegotiationAuthorization,
+  recordOutboundCommunication: A.recordOutboundCommunication,
+  raiseSafetyFlag: A.raiseSafetyFlag,
+  handleSafetyFlag: A.handleSafetyFlag,
 } as const;
 
 export type LocalActions = typeof localActions;

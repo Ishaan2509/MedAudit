@@ -143,3 +143,40 @@ test("cron and internal job endpoints are protected", async () => {
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal((await call("/internal/jobs/run", { method: "POST" })).status, 404);
 });
+
+async function newCase(patient, extra = {}) {
+  const created = await act(patient, "createAuditCase", { type: "Self-pay", patient: "Assist Person", hospital: "City Hospital", city: "Chennai", state: "Tamil Nadu", treatment: "Surgery", billAmount: 90000, documents: [{ name: "bill.pdf", mimeType: "application/pdf", sizeBytes: 20, evidenceType: "Itemized bill" }], consents: { documentProcessing: true, expertReview: true, thirdPartyProcessing: false }, ...extra });
+  return { caseId: created.json.data.result.item.id, snapshot: created.json.data.snapshot };
+}
+
+test("assistance: consented screening, hardship letter, payment plan needs provider confirmation, safety flag", async () => {
+  const patient = await signup("Assist Person");
+  const staff = await staffLogin();
+  const stranger = await signup("Stranger Two");
+  const { caseId, snapshot } = await newCase(patient);
+  assert.equal((await act(patient, "saveAssistanceScreening", { caseId, consent: false, answers: {} })).json.data.result.ok, false);
+  const screened = await ok("screen", act(patient, "saveAssistanceScreening", { caseId, consent: true, answers: { state: "Tamil Nadu", ageOfPatient: 72 } }));
+  const results = screened.snapshot.cases.find((c) => c.id === caseId).assistance.results;
+  assert.ok(results.some((r) => r.schemeId === "SCH-CMCHIS"));
+  assert.equal(results.find((r) => r.schemeId === "SCH-VAYVANDANA").verdict, "potentially relevant");
+  assert.equal((await act(stranger, "saveAssistanceScreening", { caseId, consent: true, answers: {} })).status, 404);
+  assert.equal((await act(staff, "saveAssistanceScreening", { caseId, consent: true, answers: {} })).status, 403);
+
+  await ok("hardship", act(patient, "saveHardshipRequest", { caseId, requestType: "charity-review", circumstances: "I lost my job last month and have no savings left.", requestedRemedy: "Review under your charity scheme", includeIncome: false, incomeBand: "under-10k" }));
+  await ok("plan", act(patient, "savePaymentPlan", { caseId, principal: 90000, months: 6, annualInterestPercent: 0, upfrontFee: 0, firstDueDate: "2027-01-15" }));
+  assert.equal((await act(patient, "updatePaymentPlanStatus", { caseId, status: "agreed by provider" })).json.data.result.ok, false, "needs the written confirmation");
+  const docId = snapshot.documents.find((d) => d.caseId === caseId).id;
+  await ok("agreed", act(patient, "updatePaymentPlanStatus", { caseId, status: "agreed by provider", providerConfirmationDocumentId: docId }));
+  const cleared = await ok("clear", act(patient, "clearAssistanceData", { caseId }));
+  const after = cleared.snapshot.cases.find((c) => c.id === caseId).assistance;
+  assert.equal(after.answers, undefined);
+  assert.equal(after.paymentPlan.status, "agreed by provider");
+
+  await ok("flag", act(patient, "raiseSafetyFlag", { caseId, kind: "Urgent care / discharge", detail: "Discharge is being held until we pay in full." }));
+  let item = (await call("/state", { cookie: staff })).json.data.snapshot.cases.find((c) => c.id === caseId);
+  assert.equal(item.priority, "High");
+  assert.equal((await act(patient, "handleSafetyFlag", { caseId, flagId: item.safetyFlags[0].id, note: "x" })).status, 403);
+  await ok("handle", act(staff, "handleSafetyFlag", { caseId, flagId: item.safetyFlags[0].id, note: "Called the patient and the hospital's patient relations desk." }));
+  // FR-029 is off unless the feature flag is set.
+  assert.equal((await act(patient, "grantNegotiationAuthorization", { caseId, scope: ["bill"], recipients: ["City Hospital"], days: 10, signedName: "Assist Person", feeDisclosureAccepted: true })).json.data.result.ok, false);
+});

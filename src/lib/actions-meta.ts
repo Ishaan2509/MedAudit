@@ -110,4 +110,16 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   // The engine checks the patient's access to the document's case with the injected id.
   confirmDocumentType: { roles: BOTH, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, actorId: user.id, role: user.role }] },
   recordPolicyReading: { roles: STAFF, internal: true },
+  // ── financial assistance (FR-028 – FR-032) and safety ──
+  saveAssistanceScreening: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  clearAssistanceData: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  saveHardshipRequest: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  approveHardshipLetter: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  savePaymentPlan: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  updatePaymentPlanStatus: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  grantNegotiationAuthorization: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  revokeNegotiationAuthorization: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  recordOutboundCommunication: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  raiseSafetyFlag: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
+  handleSafetyFlag: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
 };

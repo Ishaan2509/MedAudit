@@ -17,6 +17,7 @@ import { NextStepPanel } from "@/components/NextStep";
 import { ExtractionPanel } from "@/components/ExtractionPanel";
 import { ClaimPanel } from "@/components/CaseExtras";
 import { StaffReferencePanel } from "@/components/prd/StaffReferencePanel";
+import { StaffCaseSafety } from "@/components/prd/StaffCaseSafety";
 import { findingClass } from "@/lib/labels";
 import { INSURED_CASE_TYPES, useSession as useStaffSession } from "@/lib/services";
 import { API_MODE, documentFileUrl, readEvidenceRemote } from "@/lib/remote";
@@ -125,6 +126,7 @@ export default function AnalystWorkbench() {
     </div>
     <ExtractionPanel item={c}/>
     {INSURED_CASE_TYPES.includes(c.caseType)?<details className="mt-6"><summary className="cursor-pointer text-sm font-semibold text-[#164d40]">Policy terms, claim dates and complaint route{c.policyTerms?(c.policyTerms.verifiedBy?" · checked":" · patient-entered, not yet checked"):""}</summary><div className="mt-4"><StaffClaim item={c}/></div></details>:null}
+    <div className="mt-6"><StaffSafety item={c}/></div>
     <details className="mt-6"><summary className="cursor-pointer text-sm font-semibold text-[#164d40]">Reference prices and scheme applicability{c.schemeContext?.beneficiaryVerified?" · scheme verified":""}</summary><div className="mt-4"><StaffReference item={c}/></div></details>
   </div>;
 }
@@ -132,6 +134,10 @@ export default function AnalystWorkbench() {
 function StaffReference({ item }: { item: Parameters<typeof StaffReferencePanel>[0]["item"] }) {
   const session = useSession();
   return <StaffReferencePanel item={item} actor={session?.name ?? "Analyst"}/>;
+}
+function StaffSafety({ item }: { item: Parameters<typeof StaffCaseSafety>[0]["item"] }) {
+  const session = useSession();
+  return <StaffCaseSafety item={item} actor={session?.name ?? "Analyst"}/>;
 }
 
 function StaffClaim({ item }: { item: Parameters<typeof ClaimPanel>[0]["item"] }) {
