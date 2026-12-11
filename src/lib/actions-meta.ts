@@ -105,4 +105,9 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   clearLineReferenceMatch: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   setLineMedicine: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   saveSchemeContext: { roles: BOTH, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, role: user.role }] },
+  // ── documents (FR-006, FR-020, FR-022) ──
+  recordDocumentClassification: { roles: STAFF, internal: true },
+  // The engine checks the patient's access to the document's case with the injected id.
+  confirmDocumentType: { roles: BOTH, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, actorId: user.id, role: user.role }] },
+  recordPolicyReading: { roles: STAFF, internal: true },
 };

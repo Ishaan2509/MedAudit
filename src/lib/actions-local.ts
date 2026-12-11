@@ -7,6 +7,7 @@ import * as S from "./engine/store-core.ts";
 import * as F from "./mock.ts";
 import * as X from "./engine/extensions.ts";
 import * as R from "./engine/reference-admin.ts";
+import * as D from "./engine/documents-ext.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -75,6 +76,10 @@ export const localActions = {
   clearLineReferenceMatch: R.clearLineReferenceMatch,
   setLineMedicine: R.setLineMedicine,
   saveSchemeContext: R.saveSchemeContext,
+  // document classification and policy reading (FR-006, FR-020, FR-022)
+  recordDocumentClassification: D.recordDocumentClassification,
+  confirmDocumentType: D.confirmDocumentType,
+  recordPolicyReading: D.recordPolicyReading,
 } as const;
 
 export type LocalActions = typeof localActions;

@@ -15,6 +15,18 @@ import type { AuthUser } from "../../../src/lib/actions-meta.ts";
 import { hasCaseAccess, todayIST, validateUploadFile, type StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
 import { renderReportHtml } from "../../../src/lib/report-export.ts";
 import { prdRouter } from "./prd.routes.js";
+import { SYSTEM_USER, classifyByFileName, hasExpectedSignature, runExtraction, runSupportingRead } from "../services/document-jobs.js";
+import { INSURANCE_DOCUMENT_TYPES } from "../../../src/lib/engine/documents-ext.ts";
+
+/**
+ * Starts queued background work. Inline mode (tests, standalone server) runs it now and returns what ran; on Vercel the
+ * response is marked so the route handler runs the queue after the response has been sent.
+ */
+export async function kickJobs(services: Services, res: Response) {
+  if (services.jobs.mode === "inline") return services.jobs.runDue();
+  res.setHeader("X-MedAudit-Run-Jobs", "1");
+  return [];
+}
 
 const credentials = z.object({ email: z.string().min(3).max(254), password: z.string().min(1).max(200) });
 const registration = credentials.extend({ name: z.string().min(2).max(100) });
@@ -29,7 +41,6 @@ const caregiverBody = z.object({ email: z.string().min(3).max(254), relationship
 const GOOGLE_COOKIE = "medaudit_google";
 /** Only same-site paths are accepted as the place to land after Google sign-in. */
 const safeNext = (value: unknown) => typeof value === "string" && /^\/(?!\/)[\w\-./?=&%]*$/.test(value) ? value : undefined;
-const SYSTEM_USER: AuthUser = { id: "system-document-service", name: "Document service", role: "staff" };
 
 function setSessionCookie(res: Response, token: string, maxAgeSeconds: number) {
   res.cookie(COOKIE_NAME, token, { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: maxAgeSeconds * 1000, path: "/" });
@@ -220,16 +231,24 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const user = req.user!;
     const name = String(req.params.name);
     const outcome = await runner.runAction(name, body.data.args, user);
-    // Accepting a case at intake starts automated extraction straight away when it is enabled.
+    // Accepting a case at intake queues automated extraction (and, for insured cases, reading the policy documents).
     if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.extractionMode === "ai") {
-      const extraction = await runExtraction(services, String(body.data.args[0]));
-      outcome.body = { ...outcome.body, extraction };
-      if (extraction.ok) outcome.body.message = `${outcome.body.message} ${extraction.message}`;
+      const caseId = String(body.data.args[0]);
+      const extractJob = await services.jobs.enqueue("extract-bill", caseId);
+      const hasPolicyDocs = await runner.read((state) => state.documents.some((doc) => doc.caseId === caseId && INSURANCE_DOCUMENT_TYPES.some((type) => type.toLowerCase() === (doc.evidenceType ?? "").toLowerCase())));
+      if (hasPolicyDocs && services.policyReader) await services.jobs.enqueue("read-policy", caseId);
+      const ran = await kickJobs(services, res);
+      const extraction = ran.find((job) => job.id === extractJob.id)?.result;
+      if (extraction) {
+        outcome.body = { ...outcome.body, extraction };
+        if (extraction.ok) outcome.body.message = `${outcome.body.message} ${extraction.message}`;
+      } else outcome.body = { ...outcome.body, extraction: { ok: true, queued: true, message: "Reading the bill has started. The lines appear for confirmation when it finishes." } };
     }
     // Once the patient has confirmed the bill lines, read the other uploaded records and propose evidence links.
     if (name === "confirmExtraction" && outcome.body.ok && services.reader) {
-      const reading = await runSupportingRead(services, String(body.data.args[0]));
-      outcome.body = { ...outcome.body, supportingRead: reading };
+      const job = await services.jobs.enqueue("read-supporting", String(body.data.args[0]));
+      const ran = await kickJobs(services, res);
+      outcome.body = { ...outcome.body, supportingRead: ran.find((item) => item.id === job.id)?.result ?? { ok: true, queued: true, message: "Reading the supporting records has started." } };
     }
     // Return the user's refreshed view so the browser never has to guess what changed.
     const snapshot = await runner.read((state) => visibleSnapshot(structuredClone(state), user));
@@ -369,6 +388,9 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (!hasExpectedSignature(data, mimeType)) return void bad(res, 400, "VALIDATION", "The file contents do not match its type");
     await files.put({ id, caseId: doc.caseId, name: doc.name, mimeType, sizeBytes: data.length, data, ownerId: doc.owner ?? user.id });
     await runner.markDocumentStored(id);
+    const services = await getServices();
+    await classifyByFileName(services, id);
+    if (services.classifier) { await services.jobs.enqueue("classify-document", doc.caseId, id); await kickJobs(services, res); }
     res.json({ data: { id, sizeBytes: data.length } });
   });
 
@@ -398,104 +420,3 @@ export function apiRouter(getServices: () => Promise<Services>) {
   return router;
 }
 
-/** Sends the stored itemized bill(s) to the extraction service and records the proposed lines through the engine. */
-async function runExtraction(services: Services, caseId: string): Promise<{ ok: boolean; message: string }> {
-  const { extractor, runner, files } = services;
-  if (!extractor) return { ok: false, message: "Automated extraction is not switched on (EXTRACTION_MODE=ai). An analyst can enter the bill lines by hand." };
-  const target = await runner.read((state) => {
-    const item = state.cases.find((entry) => entry.id === caseId);
-    if (!item) return undefined;
-    return { status: item.status, bills: state.documents.filter((entry) => entry.caseId === caseId && entry.evidenceType?.trim().toLowerCase() === "itemized bill").map((entry) => ({ id: entry.id, name: entry.name })) };
-  });
-  if (!target) return { ok: false, message: "Case not found" };
-  if (target.status !== "Documents Received") return { ok: false, message: "Extraction runs only after intake acceptance and before bill lines exist" };
-  const bills = [];
-  for (const bill of target.bills) {
-    const stored = await files.get(bill.id);
-    if (stored) bills.push({ documentId: bill.id, name: bill.name, mimeType: stored.mimeType, data: stored.data });
-  }
-  const missing = target.bills.length - bills.length;
-  if (!bills.length) return record(services, caseId, "extraction", { ok: false, message: "The itemized bill file was not received by the server, so it cannot be read. Ask the patient to upload it again from the case page." });
-  try {
-    const result = await extractor.extract(bills);
-    if (missing) result.warnings.push(`${missing} itemized bill file(s) were not received and were skipped`);
-    if (!result.rows.length) return record(services, caseId, "extraction", { ok: false, message: `No bill lines could be read${result.warnings.length ? ` (${result.warnings.slice(0, 2).join("; ")})` : ""}. Retry, or enter the lines by hand.` });
-    const outcome = await runner.runAction("applyExtraction", [{ caseId, source: "ai", model: result.model, actor: SYSTEM_USER.name, rows: result.rows, header: result.header, warnings: result.warnings }], SYSTEM_USER, { internal: true });
-    return record(services, caseId, "extraction", { ok: outcome.body.ok, message: outcome.body.message, model: result.model });
-  } catch (error) {
-    return record(services, caseId, "extraction", { ok: false, message: `Automated reading of the bill failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}. Click “Retry automated extraction”, or enter the lines by hand.` });
-  }
-}
-
-/** Saves the outcome of an automated step on the case (staff see it and can retry) and passes it back to the caller. */
-async function record<T extends { ok: boolean; message: string; linked?: number; pending?: number; model?: string }>(services: Services, caseId: string, kind: "extraction" | "supportingRead", result: T): Promise<T> {
-  await services.runner.runAction("recordAutomationResult", [{ caseId, kind, ...result }], SYSTEM_USER, { internal: true });
-  return result;
-}
-
-function hasExpectedSignature(data: Buffer, mime: string) {
-  if (mime === "application/pdf") return data.subarray(0, 5).toString("latin1") === "%PDF-";
-  if (mime === "image/png") return data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-  return data[0] === 0xff && data[1] === 0xd8;
-}
-
-const EVENT_FOR_TYPE: Record<string, string> = {
-  "prescription": "prescribed", "pharmacy issue record": "issued", "medication administration record (mar)": "administered",
-  "lab report": "performed", "radiology report": "performed", "operative note": "performed", "operating theatre record": "performed",
-  "session notes/logs": "performed", "transfusion record": "performed", "bed occupancy and transfer logs": "occupied",
-};
-const AUTO_ACCEPT_AT = 0.85;
-
-/**
- * Reads every uploaded supporting record (anything other than the itemized bill) and links it to the bill lines it
- * supports. Strong matches are accepted; weaker ones wait as "pending" for an analyst. The model never decides an audit outcome.
- */
-export async function runSupportingRead(services: Services, caseId: string): Promise<{ ok: boolean; message: string; linked?: number; pending?: number }> {
-  const { reader, runner, files } = services;
-  if (!reader) return { ok: false, message: "Automated reading is not switched on (EXTRACTION_MODE=ai). An analyst can link records by hand." };
-  const view = await runner.read((state) => {
-    const item = state.cases.find((entry) => entry.id === caseId);
-    if (!item) return undefined;
-    return {
-      lines: state.lineItems.filter((line) => line.caseId === caseId).map((line) => ({ id: line.id, description: line.description })),
-      docs: state.documents.filter((doc) => doc.caseId === caseId && (doc.evidenceType ?? "").trim() && (doc.evidenceType ?? "").trim().toLowerCase() !== "itemized bill").map((doc) => ({ id: doc.id, name: doc.name, evidenceType: String(doc.evidenceType), pageCount: doc.pageCount })),
-    };
-  });
-  if (!view) return { ok: false, message: "Case not found" };
-  if (!view.lines.length) return { ok: false, message: "Bill lines must be confirmed before records can be matched to them" };
-  if (!view.docs.length) return record(services, caseId, "supportingRead", { ok: true, linked: 0, pending: 0, message: "No supporting records (discharge summary, lab, pharmacy …) were uploaded, so there was nothing to read." });
-  let linked = 0, pending = 0; const notes: string[] = [];
-  // Read the records side by side so the whole step fits in one request.
-  const reads = await Promise.all(view.docs.map(async (doc) => {
-    const stored = await files.get(doc.id);
-    if (!stored) return { doc, missing: true as const };
-    try {
-      return { doc, read: await reader.readSupporting({ documentId: doc.id, name: doc.name, mimeType: stored.mimeType, data: stored.data, evidenceType: doc.evidenceType }, view.lines, 200_000) };
-    } catch (error) {
-      return { doc, error: error instanceof Error ? error.message.slice(0, 200) : "failed" };
-    }
-  }));
-  for (const entry of reads) {
-    const { doc } = entry;
-    if ("missing" in entry) { notes.push(`${doc.name}: file not received — ask the patient to upload it again`); continue; }
-    if ("error" in entry) { notes.push(`${doc.name}: ${entry.error}`); continue; }
-    const read = entry.read;
-    if (!read.readable) { notes.push(`${doc.name} could not be read`); continue; }
-    for (const match of read.matches) {
-      if (match.confidence < 0.5) continue;
-      const accepted = match.confidence >= AUTO_ACCEPT_AT;
-      const page = match.page && (!doc.pageCount || match.page <= doc.pageCount) ? match.page : undefined;
-      const outcome = await runner.runAction("addEvidenceLink", [{
-        caseId, lineId: match.lineId, documentId: doc.id, relationship: "supporting", evidenceType: doc.evidenceType,
-        pageNumber: page, recordReference: match.reference ?? (page ? undefined : doc.name), extractedText: match.quote,
-        matchReason: `Read automatically from ${doc.name}${match.reference ? ` (${match.reference})` : ""}; an analyst can reject this match.`,
-        confidence: match.confidence, reviewStatus: accepted ? "accepted" : "pending",
-        serviceEventType: EVENT_FOR_TYPE[doc.evidenceType.trim().toLowerCase()], actor: "Automated reading",
-      }], SYSTEM_USER, { internal: true });
-      if (outcome.body.ok) { if (accepted) linked++; else pending++; }
-      else if (!notes.includes(outcome.body.message)) notes.push(outcome.body.message);
-    }
-  }
-  const failedAll = reads.length > 0 && notes.length >= reads.length && linked + pending === 0;
-  return record(services, caseId, "supportingRead", { ok: !failedAll, linked, pending, message: `${linked} record match(es) linked, ${pending} waiting for analyst review${notes.length ? `; ${notes.join("; ")}` : ""}.` });
-}

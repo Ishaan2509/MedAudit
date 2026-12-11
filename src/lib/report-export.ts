@@ -1,6 +1,7 @@
 // Standalone, printable audit report (PRD FR-018) used for the patient's download and the evidence pack.
 // Pure function: no React, no browser APIs, so the server can build the same file for the evidence-pack ZIP.
 import type { AuditCase, AuditDocument, AuditReportSnapshot } from "./engine/store-core.ts";
+import { findingClass, FINDING_CLASS_NEXT_ACTION } from "./labels.ts";
 
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const inr = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(value);
@@ -38,7 +39,7 @@ ${line.review ? `<p>${esc(line.review.rationale)}</p><p class="muted">Reviewed b
 ${line.checks.length ? `<p class="muted">Checks: ${line.checks.map((check) => `${esc(check.type)} → ${esc(check.outcome)} (rule ${esc(check.ruleId)} v${esc(check.ruleVersion)})`).join("; ")}</p>` : ""}
 ${line.evidence.length ? `<p class="muted">Sources: ${line.evidence.map((link) => `${esc(link.relationship)}: ${esc(doc(link.documentId))}${link.pageNumber ? `, page ${link.pageNumber}` : ""}${link.recordReference ? `, ${esc(link.recordReference)}` : ""}`).join("; ")}</p>` : ""}
 </div>`).join("")}
-${findings.length ? `<h2>Findings</h2>${findings.map((finding) => `<div class="line"><b>${esc(finding.title)}</b> <span class="tag">${esc(finding.status)}</span><p>${esc(finding.explanation)}</p>${finding.amountAtIssue !== undefined ? `<p class="muted">Amount at issue: ${inr(finding.amountAtIssue)}</p>` : ""}${finding.evidence ? `<p class="muted">Evidence: ${esc(finding.evidence)}</p>` : ""}</div>`).join("")}` : ""}
+${findings.length ? `<h2>Findings</h2>${findings.map((finding) => `<div class="line"><b>${esc(finding.title)}</b> <span class="tag">${esc(findingClass(finding))}</span> <span class="tag">${esc(finding.status)}</span><p>${esc(finding.explanation)}</p>${finding.amountAtIssue !== undefined ? `<p class="muted">Amount at issue: ${inr(finding.amountAtIssue)}</p>` : ""}${finding.evidence ? `<p class="muted">Evidence: ${esc(finding.evidence)}</p>` : ""}<p class="muted">Suggested next step: ${esc(FINDING_CLASS_NEXT_ACTION[findingClass(finding)])}</p></div>`).join("")}` : ""}
 <h2>Documents on file</h2>
 <table>${documents.map((document) => `<tr><td>${esc(document.name)}</td><td>${esc(document.evidenceType ?? document.type)}</td><td>${esc(document.date)}</td></tr>`).join("") || "<tr><td>No documents</td></tr>"}</table>
 <h2>Limitations</h2>

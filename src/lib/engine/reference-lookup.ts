@@ -61,7 +61,7 @@ export function medicineKey(input: { ingredient: string; strength: string; dosag
   const ingredient = norm(input.ingredient).split(/\s*\+\s*|\s+and\s+/).map((part) => part.trim()).filter(Boolean).sort().join("+");
   return `${ingredient}|${normalizeStrength(input.strength)}|${normalizeDosageForm(input.dosageForm)}`;
 }
-export function normalizeCode(value: string) { return norm(value).replace(/\s+/g, ""); }
+export function normalizeCode(value: string) { return (value ?? "").normalize("NFKD").trim().toLowerCase().replace(/\s+/g, ""); }
 
 export interface MemoryReference extends ReferenceLookup {
   replace(datasetId: string, entries: ReferenceEntry[]): void;

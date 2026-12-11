@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "npm install && npm install --prefix backend"
+  "installCommand": "npm install && npm install --prefix backend",
+  "crons": [
+    {
+      "path": "/api/v1/cron/daily",
+      "schedule": "30 0 * * *"
+    }
+  ]
 }

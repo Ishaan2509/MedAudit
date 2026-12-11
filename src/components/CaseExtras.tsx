@@ -172,12 +172,14 @@ export function ClaimPanel({ item, actor, isStaff = false }: { item: AuditCase; 
     <section className="surface p-6">
       <h2 className="font-semibold">Policy terms and claim decision</h2>
       <p className="mt-1 text-sm text-[#65756f]">Copy only what is printed in your policy schedule or wording and the insurer&apos;s letter, with the page and clause, so every point can be checked. {terms ? (terms.verifiedBy ? `Checked by ${terms.verifiedBy}.` : "Not yet checked by the review team.") : ""}</p>
+      {terms?.automatedFrom?.length ? <div role="status" className="mt-3 rounded-xl border border-[#e9d4a7] bg-[#fffaf0] p-3 text-sm text-[#80611f]"><b>Read automatically from {terms.automatedFrom.join(", ")}.</b> Each value shows the page and the exact text it came from. Please check them against your documents and correct anything that is wrong; saving makes them yours.{terms.ambiguousKeys?.length ? <span className="mt-1 block">Unclear in the document — an expert will look at: {terms.ambiguousKeys.map((key) => POLICY_TERM_FIELDS.find(([k]) => k === key)?.[1] ?? key).join(", ")}.</span> : null}</div> : null}
       <form onSubmit={saveTerms} className="mt-4 space-y-3">
         <label className="block text-sm font-medium">Claim number<input name="claimNumber" defaultValue={terms?.claimNumber} maxLength={60} className={input}/></label>
         <div className="space-y-2">{POLICY_TERM_FIELDS.map(([key, label]) => { const term = terms?.terms[key]; return <div key={key} className="grid gap-2 sm:grid-cols-[1fr_90px_140px]">
           <label className="text-sm font-medium">{label}<input name={`${key}.value`} defaultValue={term?.value} maxLength={300} className={input}/></label>
           <label className="text-sm font-medium">Page<input name={`${key}.page`} type="number" min={1} defaultValue={term?.page} className={input}/></label>
-          <label className="text-sm font-medium">Clause<input name={`${key}.clause`} defaultValue={term?.clause} maxLength={60} className={input}/></label>
+          <label className="text-sm font-medium">Clause<input name={`${key}.clause`} defaultValue={term?.automated ? "" : term?.clause} maxLength={60} className={input}/></label>
+          {term?.quote ? <p className="text-xs text-[#718079] sm:col-span-3">“{term.quote}”{term.page ? ` — page ${term.page}` : ""}{term.ambiguous ? " · unclear" : ""}</p> : null}
         </div>; })}</div>
         <fieldset className="rounded-xl border border-[#e8efeb] p-4"><legend className="px-1 text-sm font-semibold">Rejection or deduction (if any)</legend>
           <label className="block text-sm font-medium">Reason stated by the insurer<textarea name="denial.reason" defaultValue={terms?.denial?.statedReason} maxLength={1000} rows={2} className="mt-1 w-full rounded-lg border border-[#dce7e1] p-2 text-sm font-normal"/></label>

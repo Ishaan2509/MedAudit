@@ -30,6 +30,10 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().optional(),
   /** 32-byte key (64 hex characters or base64) that encrypts stored document files with AES-256-GCM. */
   FILE_ENCRYPTION_KEY: z.string().optional(),
+  /** "inline" runs document jobs inside the request (tests, standalone server); "deferred" runs them after the response (Vercel). */
+  JOBS_MODE: z.enum(["inline", "deferred"]).optional(),
+  /** Vercel Cron sends "Authorization: Bearer <CRON_SECRET>" to /api/v1/cron/daily. */
+  CRON_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -73,4 +77,5 @@ export const env = {
   emailEnabled: !!parsed.data.RESEND_API_KEY,
   googleEnabled: !!parsed.data.GOOGLE_CLIENT_ID && !!parsed.data.GOOGLE_CLIENT_SECRET,
   appUrl: (parsed.data.APP_URL as string | undefined)?.replace(/\/+$/, ""),
+  jobsMode: parsed.data.JOBS_MODE ?? (process.env.VERCEL ? "deferred" : "inline"),
 };

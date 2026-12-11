@@ -82,3 +82,14 @@ export const FINDING_CLASS_WORDING: Record<FindingClass, string> = {
   "Indicative pricing anomaly": "This price is above the available reference; the difference alone does not establish an error.",
   "Insufficient evidence": "More information is required before this item can be assessed.",
 };
+
+/** Recommended next action per class (FR-017: every finding carries one). */
+export const FINDING_CLASS_NEXT_ACTION: Record<FindingClass, string> = {
+  "Arithmetic error": "Ask the hospital billing desk to recalculate and correct the line.",
+  "Duplicate / quantity anomaly": "Ask the hospital to confirm whether each service was performed, with the supporting records.",
+  "Possible documentation mismatch": "Ask for the order, prescription or record that supports this item.",
+  "Policy / authorization mismatch": "Ask the hospital or insurer to explain the charge or deduction against the policy, package or approval.",
+  "Applicable regulated-price issue": "Ask the hospital to confirm the product and invoice price against the notified ceiling price.",
+  "Indicative pricing anomaly": "You may ask for an explanation of the price; the difference alone is not an error.",
+  "Insufficient evidence": "Upload or request the missing records so the item can be assessed.",
+};

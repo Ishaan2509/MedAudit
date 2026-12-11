@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { INSURED_CASE_TYPES, INSURER_GRIEVANCE_ACTION, formatINR, useCase, useDocuments, useFindings, useReportSnapshots } from "@/lib/services";
+import { INSURED_CASE_TYPES, INSURER_DEDUCTION_REASONS_ACTION, INSURER_GRIEVANCE_ACTION, formatINR, useCase, useDocuments, useFindings, useReportSnapshots } from "@/lib/services";
 import { NextStepPanel } from "@/components/NextStep";
 import { selectPatientAction, saveDraftLetter, approveDraftLetter } from "@/lib/services";
 
@@ -14,7 +14,7 @@ export default function ResolutionPage() {
   const router=useRouter();
   const item = useCase(id);
   const documents = useDocuments(id);
-  const actions = [...hospitalActions, ...(item && INSURED_CASE_TYPES.includes(item.caseType) ? [INSURER_GRIEVANCE_ACTION] : []), "No action"];
+  const actions = [...hospitalActions, ...(item && INSURED_CASE_TYPES.includes(item.caseType) ? [INSURER_DEDUCTION_REASONS_ACTION, INSURER_GRIEVANCE_ACTION] : []), "No action"];
   const findings = useFindings(id).filter((finding)=>finding.status==="Approved"||finding.status==="Amended");
   const reports = useReportSnapshots(id);
   const report = [...reports].sort((a,b)=>b.version-a.version)[0];
@@ -45,6 +45,7 @@ export default function ResolutionPage() {
     ].join("\n") || "- (select the items you want reviewed)";
     const total=[...findings.filter((finding)=>findingIds.includes(finding.id)).map((finding)=>finding.amountAtIssue??0),...reviewedLines.filter((line)=>lineIds.includes(line.lineId)).map((line)=>line.amountAtIssue??0)].reduce((sum,value)=>sum+value,0);
     if(chosen===INSURER_GRIEVANCE_ACTION) return grievanceLetter(refs);
+    if(chosen===INSURER_DEDUCTION_REASONS_ACTION) return deductionReasonsLetter();
     const ask = chosen==="Request bill correction" ? "I request that you review the items below and issue a corrected itemized bill where the records show an error."
       : chosen==="Request reconsideration of selected charges" ? "I request that you reconsider the items below in light of the supporting records."
       : chosen==="Request discount or payment arrangement" ? "I am asking, as a courtesy and not as a matter of entitlement, whether a discount or a payment arrangement can be considered for the balance. Separately, please review the items below."
@@ -65,6 +66,15 @@ export default function ResolutionPage() {
     const disputed=ins&&ins.amountClaimed>ins.amountSettled?formatINR(ins.amountClaimed-ins.amountSettled):"[amount in dispute]";
     const evidence=documents.map((document)=>`- ${document.name}${document.evidenceType?` (${document.evidenceType})`:""}`).join("\n")||"- [list the documents you are attaching]";
     return `To: The Grievance Redressal Officer, ${blank(terms?.terms.insurer?.value,"insurer name")}\n\nSubject: Grievance about claim ${blank(terms?.claimNumber,"claim number")} under policy ${blank(terms?.terms.product?.value,"policy number / product")}\n\nDear Sir or Madam,\n\nI am writing to register a grievance about the decision on the claim above (MedAudit case reference ${item.id}).\n\nChronology\n${chronology}\n\nWhat I dispute\nThe amount in dispute is ${disputed}. I ask you to review the following points against the policy terms and the attached records:\n${refs}\n${terms?.denial?.evidenceNeeded?`\nI am also providing: ${terms.denial.evidenceNeeded}\n`:""}\nRemedy requested\nPlease reconsider the claim and settle the amount payable under the policy, or give me a written explanation citing the specific policy clause and page for each amount not paid.\n\nDocuments attached\n${evidence}\n\nPlease acknowledge this grievance and send your written reply. This letter does not waive any of my rights, including escalation to IRDAI's grievance system or the Insurance Ombudsman.\n\nRegards,\n${item.patient}\n[your email address]`;
+  };
+  // Journey B: a neutral request for the reason, clause and page behind every deduction, before disputing anything.
+  const deductionReasonsLetter = () => {
+    if(!item) return "";
+    const terms=item.policyTerms; const ins=item.insurance;
+    const blank=(value:string|undefined,label:string)=>value?.trim()||`[${label}]`;
+    const rows=(ins?.deductions??[]).map((d,index)=>`${index+1}. ${d.reason} — ${formatINR(d.amount)}${d.reference?` (${d.reference})`:""}`).join("\n")
+      ||(ins?`1. Difference between the amount claimed (${formatINR(ins.amountClaimed)}) and the amount settled (${formatINR(ins.amountSettled)}): ${formatINR(Math.max(0,ins.amountClaimed-ins.amountSettled))}`:"1. [each deduction and its amount, as shown on the settlement letter]");
+    return `To: ${blank(terms?.terms.insurer?.value,"insurer / TPA name")} — Claims department\n\nSubject: Request for the reasons for deductions — claim ${blank(terms?.claimNumber,"claim number")}, policy ${blank(terms?.terms.product?.value,"policy number")}\n\nDear Sir or Madam,\n\nThank you for processing the above claim for treatment at ${item.hospital} (${item.treatment}${item.admissionDate?`, admitted ${item.admissionDate}`:""}). The settlement shows the following amounts as not paid:\n\n${rows}\n\nFor each item above, please tell me in writing:\n(a) the reason it was not paid;\n(b) the policy clause, with its page number, or the hospital tariff / package term relied on; and\n(c) any document that would allow it to be reconsidered.\n\nPlease also send a copy of the final bill and the deduction sheet as received by you, if they differ from mine.\n\nThis is a request for information. It does not accept the deductions and does not waive any of my rights, including a grievance to you or escalation to IRDAI or the Insurance Ombudsman.\n\nRegards,\n${item.patient}\n[your email address / phone]`;
   };
   const shownText = edited ? text : letterFor(action, selectedFindings, selectedLines);
   const toggleFinding=(id:string,on:boolean)=>setSelectedFindings(on?[...new Set([...selectedFindings,id])]:selectedFindings.filter((entry)=>entry!==id));

@@ -462,7 +462,7 @@ export interface CaregiverGrant {
   revokedBy?: string;
 }
 
-export interface PolicyTerm { value: string; page?: number; clause?: string }
+export interface PolicyTerm { value: string; page?: number; clause?: string; /** Exact text from the document (automated reading). */ quote?: string; automated?: boolean; ambiguous?: boolean }
 export const POLICY_TERM_FIELDS = [
   ["insurer", "Insurer"], ["product", "Policy / product name"], ["policyPeriod", "Policy period"],
   ["sumInsured", "Sum insured"], ["insuredMembers", "Insured members"], ["roomRentLimit", "Room-rent limit"],
@@ -479,6 +479,9 @@ export interface PolicyTerms {
   /** Patient-entered terms are unverified until staff check them against the policy document. */
   verifiedBy?: string;
   verifiedAt?: string;
+  /** Documents the terms were read from automatically (FR-020); ambiguous clauses need expert / user review. */
+  automatedFrom?: string[];
+  ambiguousKeys?: string[];
 }
 
 export interface ClaimTimeline {

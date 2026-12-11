@@ -11,6 +11,8 @@ export const referenceRules = [
 ];
 
 export const INSURER_GRIEVANCE_ACTION="Submit a grievance to the insurer";
+/** Journey B: ask the insurer / TPA to explain each deduction before deciding whether to dispute it. */
+export const INSURER_DEDUCTION_REASONS_ACTION="Ask the insurer to explain each deduction";
 export const INSURED_CASE_TYPES:AuditCase["caseType"][]=["Cashless insurance","Reimbursement","Rejected claim"];
 
 export function createAuditCase(input:{
@@ -188,11 +190,11 @@ export function prepareReport(caseId:string,action:"return"|"approve",actor="Rep
 }
 
 export function selectPatientAction(caseId:string,action:string):{ok:true;message:string}|{ok:false;message:string} {
-  const allowed=["Ask hospital for clarification","Request bill correction","Request reconsideration of selected charges","Request discount or payment arrangement",INSURER_GRIEVANCE_ACTION,"No action"];
+  const allowed=["Ask hospital for clarification","Request bill correction","Request reconsideration of selected charges","Request discount or payment arrangement",INSURER_GRIEVANCE_ACTION,INSURER_DEDUCTION_REASONS_ACTION,"No action"];
   if(!allowed.includes(action))return {ok:false,message:"Select a valid next action"};
   const item=getSnapshot().cases.find((entry)=>entry.id===caseId);
   if(!item)return {ok:false,message:"Case not found"};
-  if(action===INSURER_GRIEVANCE_ACTION&&!INSURED_CASE_TYPES.includes(item.caseType))return {ok:false,message:"An insurer grievance applies only to insurance cases"};
+  if((action===INSURER_GRIEVANCE_ACTION||action===INSURER_DEDUCTION_REASONS_ACTION)&&!INSURED_CASE_TYPES.includes(item.caseType))return {ok:false,message:"An insurer letter applies only to insurance cases"};
   if(!item.reportApproved)return {ok:false,message:"The report must be published before selecting a resolution action"};
   if(!["Report Ready","Action Selected"].includes(item.status))return {ok:false,message:`An action can no longer be changed while the case is “${item.status}”.`};
   mutateStore((draft)=>{const target=draft.cases.find((entry)=>entry.id===caseId);if(!target)return;target.selectedAction=action;target.status=action==="No action"?"Closed — No Action":"Action Selected";target.nextAction=action==="No action"?"Case closed without action":"Prepare a draft letter for review";target.letterApproved=false;target.approvedLetterText=undefined;target.letterApprovedAt=undefined;target.events.unshift({id:`EV-${crypto.randomUUID().slice(0,8)}`,title:"Patient selected next action",detail:action,actor:target.patient,timestamp:now(),type:"patient"});});
@@ -211,7 +213,7 @@ export function saveDraftLetter(caseId:string,text:string,selectedFindingIds:str
   const report=[...getSnapshot().reportSnapshots].filter((entry)=>entry.caseId===caseId).sort((a,b)=>b.version-a.version)[0];
   const reportLineIds=new Set(report?.lines.map((line)=>line.lineId)??[]);
   if(selectedLineIds.some((id)=>!reportLineIds.has(id)))return {ok:false,message:"A selected bill line is not part of the published report"};
-  const insuranceGrounds=item.selectedAction===INSURER_GRIEVANCE_ACTION&&!!(item.insurance||item.policyTerms?.denial);
+  const insuranceGrounds=(item.selectedAction===INSURER_GRIEVANCE_ACTION||item.selectedAction===INSURER_DEDUCTION_REASONS_ACTION)&&!!(item.insurance||item.policyTerms?.denial);
   if(!selectedFindingIds.length&&!selectedLineIds.length&&!insuranceGrounds)return {ok:false,message:item.selectedAction===INSURER_GRIEVANCE_ACTION?"Enter the insurer's settlement figures or stated rejection reason first, so the grievance has documented grounds":"Select at least one finding or reviewed bill line for the letter to refer to"};
   mutateStore((draft)=>{const target=draft.cases.find((entry)=>entry.id===caseId);if(!target)return;target.draftLetter=text;target.selectedFindingIds=[...new Set(selectedFindingIds)];target.selectedLineIds=[...new Set(selectedLineIds)];target.letterApproved=false;target.approvedLetterText=undefined;target.letterApprovedAt=undefined;target.events.unshift({id:`EV-${crypto.randomUUID().slice(0,8)}`,title:"Draft letter saved",detail:"The patient saved a draft for review. It has not been sent.",actor:target.patient,timestamp:now(),type:"patient"});});
   return {ok:true,message:"Draft letter saved"};
