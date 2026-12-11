@@ -156,3 +156,23 @@ test("reminders: ombudsman deadline, waiting on the patient, instalments; ids ar
   assert.deepEqual(due.map((r) => r.id).sort(), ["REM-C1-instalment-1-2026-12-07", "REM-C1-waiting-confirm-2026-12-01-3"]);
   assert.deepEqual(R.computeReminders(snap, "2026-12-05"), []);
 });
+
+test("metrics: turnaround, finding precision, fees and statuses", async () => {
+  const { computeMetrics } = await import("./metrics.ts");
+  const m = computeMetrics({
+    cases: [
+      { id: "A", status: "Report Ready", submittedAt: "01 Dec 2026, 10:00", reportApproved: true, payment: { status: "paid" }, events: [] },
+      { id: "B", status: "Resolved", submittedAt: "01 Dec 2026", billAmount: 1000, outcome: { value: "Bill reduced", finalAmount: 600, evidence: "", note: "" }, events: [] },
+      { id: "C", status: "Resolved", deletedAt: "2026-12-02", events: [] },
+    ],
+    lineItems: [], feedback: [{ type: "False positive" }],
+    findings: [{ status: "Approved" }, { status: "Rejected" }, { status: "Needs review" }],
+    reportSnapshots: [{ caseId: "A", approvedAt: "05 Dec 2026, 12:00" }],
+  });
+  assert.equal(m.cases.total, 2);
+  assert.equal(m.cases.deleted, 1);
+  assert.equal(m.turnaround.medianDaysToReport, 4);
+  assert.equal(m.findings.confirmedRate, 0.5);
+  assert.equal(m.outcomes.amountRecovered, 400);
+  assert.equal(m.operations.feesPaid, 1);
+});

@@ -12,7 +12,8 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "EXTRACTION_MODE=demo GEMINI_API_KEY= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= RESEND_API_KEY= EMAIL_FROM= APP_URL= tsx --test test/*.test.mjs",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "eval:extraction": "tsx scripts/eval-extraction.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

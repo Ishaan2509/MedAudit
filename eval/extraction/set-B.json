@@ -1,0 +1,101 @@
+{
+ "id": "set-B",
+ "note": "Fictional sample bill; labels typed from the printed document.",
+ "files": [
+  "../../sample-test-cases/set-B-clean/itemized-bill.pdf"
+ ],
+ "billTotal": 19730,
+ "rows": [
+  {
+   "code": "RM-101",
+   "description": "Room Charges - General Ward",
+   "quantity": 3,
+   "unitRate": 2000,
+   "amount": 6000,
+   "category": "Room charges",
+   "page": 1
+  },
+  {
+   "code": "DV-012",
+   "description": "Consultant Physician Visit",
+   "quantity": 3,
+   "unitRate": 1200,
+   "amount": 3600,
+   "category": "Doctor visits",
+   "page": 1
+  },
+  {
+   "code": "LAB-001",
+   "description": "CBC (Complete Blood Count)",
+   "quantity": 3,
+   "unitRate": 450,
+   "amount": 1350,
+   "category": "Laboratory tests",
+   "page": 1
+  },
+  {
+   "code": "LAB-214",
+   "description": "Dengue NS1 Antigen",
+   "quantity": 1,
+   "unitRate": 900,
+   "amount": 900,
+   "category": "Laboratory tests",
+   "page": 1
+  },
+  {
+   "code": "LAB-215",
+   "description": "Dengue IgM / IgG Antibodies",
+   "quantity": 1,
+   "unitRate": 1100,
+   "amount": 1100,
+   "category": "Laboratory tests",
+   "page": 1
+  },
+  {
+   "code": "LAB-040",
+   "description": "Liver Function Test (LFT)",
+   "quantity": 1,
+   "unitRate": 750,
+   "amount": 750,
+   "category": "Laboratory tests",
+   "page": 1
+  },
+  {
+   "code": "PH-1175",
+   "description": "IV Fluid - Normal Saline 500 ml",
+   "quantity": 10,
+   "unitRate": 110,
+   "amount": 1100,
+   "category": "Medicines",
+   "page": 1
+  },
+  {
+   "code": "PH-2210",
+   "description": "Inj. Paracetamol 1g",
+   "quantity": 6,
+   "unitRate": 180,
+   "amount": 1080,
+   "category": "Medicines",
+   "page": 1
+  },
+  {
+   "code": "NUR-001",
+   "description": "Nursing Charges",
+   "quantity": 3,
+   "unitRate": 800,
+   "amount": 2400,
+   "category": "Nursing",
+   "page": 1
+  },
+  {
+   "code": "CON-101",
+   "description": "Medical Consumables",
+   "quantity": 1,
+   "unitRate": 1450,
+   "amount": 1450,
+   "category": "Consumables",
+   "page": 1
+  }
+ ],
+ "expectedFindings": []
+}

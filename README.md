@@ -27,6 +27,33 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 | Uploaded files encrypted at rest (AES-256-GCM) | §10 | `FILE_ENCRYPTION_KEY` (64 hex chars) |
 | Real account list for staff (masked numbers) | — | — |
 
+### PRD completion (Dec 2026, branch `prd-completion`)
+
+| Feature | PRD | Needs configuration |
+|---|---|---|
+| NPPA ceiling-price check on exact formulation; CGHS / state-scheme rates only for verified members at empanelled hospitals; PM-JAY cashless note | FR-014, FR-015 | Import the official lists as CSV (Admin → Reference data) and have a second person approve them. Demo datasets are fictional. |
+| Governed reference datasets: source, validity, applicability, maker–checker approval, retirement | FR-038, §8.3 | — |
+| Finding classes with allowed wording and a next step on every finding | FR-017 | — |
+| Document type check with patient confirmation | FR-006 | Gemini (falls back to the file name) |
+| Policy, settlement and rejection letters read into terms with page and exact quote | FR-020, FR-022 | Gemini |
+| Background document jobs with retries + daily cron | NFR-04–06 | `CRON_SECRET` |
+| Scheme/assistance screening, hardship letter, payment-plan calculator (provider confirmation required), call scripts | FR-028, FR-030–032, Journey E | Check each scheme entry (Admin → Governance) |
+| Assisted negotiation with signed, expiring authorization | FR-029 | `NEXT_PUBLIC_FEATURE_ASSISTED_NEGOTIATION=true` (pilot) |
+| “Ask the insurer to explain each deduction” letter | Journey B | — |
+| Urgent safety concern report | §10.3 | — |
+| Email case updates and deadline / instalment reminders (no medical details in messages) | FR-025, FR-035 | `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` |
+| Staff authenticator-app sign-in | Security | `STAFF_MFA_REQUIRED=true` |
+| Staff roles (admin, analyst, insurance specialist, case manager, compliance) and case assignment | §5.2 | Set roles on Admin → Users |
+| State legal-routes matrix, shown to patients only after counsel approval | §2.2, §10.4 | Counsel review per state |
+| Service status banner | Ops | — |
+| Upload safety scan (scripts, auto-run actions, embedded files, encryption, polyglots) + optional external scanner | NFR-01 | `MALWARE_SCAN_URL` (optional) |
+| Case and account deletion, retention schedule, legal hold, tombstones | Privacy | — |
+| Paid expert review via Razorpay (free when not configured) | Pricing | `RAZORPAY_*`, `EXPERT_REVIEW_FEE_INR` |
+| Extraction evaluation set and scorer; KPI metrics page | Success metrics | `npm run eval:extraction` (uses Gemini) |
+| Accessibility lint (jsx-a11y), caption track, Dependabot, `npm audit` in CI | NFR, Security | — |
+
+Operations: [configuration](docs/operations/configuration.md) · [backup and restore](docs/operations/backup-restore.md) · [incident response](docs/operations/incident-response.md) · [processors](docs/operations/processor-inventory.md) · [retention](docs/operations/retention-schedule.md) · [reviewer SOP](docs/operations/reviewer-sop.md) · [pen-test plan](docs/operations/pentest-plan.md) · [accessibility](docs/operations/accessibility.md)
+
 ## Two modes
 
 | | `NEXT_PUBLIC_DATA_ADAPTER=mock` (default) | `NEXT_PUBLIC_DATA_ADAPTER=api` |
@@ -85,10 +112,10 @@ The Next.js app and the API deploy together: `api/index.ts` is the Express funct
 ## Known MVP limits (please read)
 
 - **Extraction is simulated unless configured.** `EXTRACTION_MODE=ai` needs a Gemini key and model; `manual` needs an analyst to type the lines.
-- **Sign-in is email + password or Google.** Accounts lock for 15 minutes after 5 wrong passwords. There is no password reset by email yet (needs an email service); people with a Google address can use “Continue with Google”. Staff have no second sign-in factor beyond Google's own.
+- **Sign-in is email + password or Google.** Accounts lock for 15 minutes after 5 wrong passwords. Password reset works by email when Resend is configured. Staff can be required to use an authenticator app (`STAFF_MFA_REQUIRED=true`). There is no sign-in by mobile number.
 - **Accounts created with a mobile number before Dec 2026 have no email** and cannot sign in; the people can sign up again with email or Google.
 - **State is one MongoDB document** with optimistic concurrency (fine for an MVP; split per-collection before heavy multi-analyst use). Uploaded files are stored in MongoDB (4 MB cap), not object storage.
-- **No malware scanning** of uploads (signature checks only). Email/WhatsApp notifications and the Hindi interface are not built.
+- **Upload scanning** is built-in structural checks plus an optional external scanner; there are no SMS or WhatsApp messages (email only).
 - The Mongo store and the Vercel deployment could not be exercised in the build sandbox (no MongoDB/Vercel there); everything else is covered by the automated tests, which run the same code on an in-memory store. Run the smoke checklist in `backend/README.md` once against your Atlas database.
 
 ## Demo-only frontend setup (no backend)

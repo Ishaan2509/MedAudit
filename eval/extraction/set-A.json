@@ -1,0 +1,122 @@
+{
+ "id": "set-A",
+ "note": "Fictional sample bill; labels typed from the printed document.",
+ "files": [
+  "../../sample-test-cases/set-A-with-discrepancies/itemized-bill.pdf"
+ ],
+ "billTotal": 114110,
+ "rows": [
+  {
+   "code": "RM-102",
+   "description": "Room Charges - Semi-Private Ward",
+   "quantity": 4,
+   "unitRate": 3500,
+   "amount": 14000,
+   "category": "Room charges",
+   "page": 1
+  },
+  {
+   "code": "LAB-001",
+   "description": "CBC (Complete Blood Count)",
+   "quantity": 1,
+   "unitRate": 450,
+   "amount": 450,
+   "category": "Laboratory tests",
+   "page": 1
+  },
+  {
+   "code": "RAD-2041",
+   "description": "CT Scan Abdomen & Pelvis (Contrast)",
+   "quantity": 1,
+   "unitRate": 8500,
+   "amount": 8500,
+   "category": "Radiology / imaging",
+   "page": 1
+  },
+  {
+   "code": "RAD-2041",
+   "description": "CT Scan Abdomen & Pelvis (Contrast)",
+   "quantity": 1,
+   "unitRate": 8500,
+   "amount": 8500,
+   "category": "Radiology / imaging",
+   "page": 1
+  },
+  {
+   "code": "SUR-310",
+   "description": "Surgeon Fee - Laparoscopic Appendectomy",
+   "quantity": 1,
+   "unitRate": 35000,
+   "amount": 35000,
+   "category": "Surgery",
+   "page": 1
+  },
+  {
+   "code": "SUR-311",
+   "description": "Anaesthesia Charges",
+   "quantity": 1,
+   "unitRate": 12000,
+   "amount": 12000,
+   "category": "Surgery",
+   "page": 1
+  },
+  {
+   "code": "OT-020",
+   "description": "Operation Theatre Charges",
+   "quantity": 1,
+   "unitRate": 18000,
+   "amount": 18000,
+   "category": "Surgery",
+   "page": 1
+  },
+  {
+   "code": "CON-114",
+   "description": "Surgical Consumables Kit",
+   "quantity": 1,
+   "unitRate": 6200,
+   "amount": 6200,
+   "category": "Consumables",
+   "page": 1
+  },
+  {
+   "code": "PH-5521",
+   "description": "Inj. Ceftriaxone 1g",
+   "quantity": 6,
+   "unitRate": 450,
+   "amount": 4500,
+   "category": "Medicines",
+   "page": 1
+  },
+  {
+   "code": "PH-1180",
+   "description": "IV Fluid - Ringer Lactate 500 ml",
+   "quantity": 8,
+   "unitRate": 120,
+   "amount": 960,
+   "category": "Medicines",
+   "page": 1
+  },
+  {
+   "code": "DV-010",
+   "description": "Consultant Doctor Visit",
+   "quantity": 4,
+   "unitRate": 1500,
+   "amount": 6000,
+   "category": "Doctor visits",
+   "page": 1
+  }
+ ],
+ "expectedFindings": [
+  {
+   "type": "duplicate",
+   "codes": [
+    "RAD-2041"
+   ]
+  },
+  {
+   "type": "arithmetic",
+   "code": "PH-5521",
+   "amountAtIssue": 1800
+  }
+ ]
+}

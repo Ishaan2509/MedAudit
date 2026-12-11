@@ -50,6 +50,8 @@ export function VideoSlot() {
           <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 bg-[radial-gradient(50%_50%_at_50%_50%,rgba(127,230,194,0.22),transparent_70%)] blur-2xl" />
           <div className="relative bg-gradient-to-b from-white/20 to-white/[0.04] p-px shadow-[0_60px_120px_-40px_rgba(0,0,0,0.8)]">
             {hasVideo ? (
+              // Captions: the narration is burned into the picture, and the .vtt track below is added when present.
+              // eslint-disable-next-line jsx-a11y/media-has-caption
               <video
                 className="aspect-video w-full bg-[#071b16]"
                 width={1920}
