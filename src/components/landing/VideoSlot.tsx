@@ -47,11 +47,11 @@ export function VideoSlot() {
 
         <div className="reveal relative mx-auto mt-12 max-w-5xl">
           {/* Soft light spill behind the frame. */}
-          <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[48px] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(127,230,194,0.22),transparent_70%)] blur-2xl" />
-          <div className="relative rounded-[28px] bg-gradient-to-b from-white/20 to-white/[0.04] p-px shadow-[0_60px_120px_-40px_rgba(0,0,0,0.8)]">
+          <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 bg-[radial-gradient(50%_50%_at_50%_50%,rgba(127,230,194,0.22),transparent_70%)] blur-2xl" />
+          <div className="relative bg-gradient-to-b from-white/20 to-white/[0.04] p-px shadow-[0_60px_120px_-40px_rgba(0,0,0,0.8)]">
             {hasVideo ? (
               <video
-                className="aspect-video w-full rounded-[27px] bg-[#071b16]"
+                className="aspect-video w-full bg-[#071b16]"
                 width={1920}
                 height={1080}
                 controls
@@ -76,7 +76,7 @@ export function VideoSlot() {
 
 function ComingSoon() {
   return (
-    <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-[27px] bg-[#071b16]">
+    <div className="relative grid aspect-video w-full place-items-center overflow-hidden bg-[#071b16]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_45%,#16453a_0%,transparent_70%)]" />
       <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0" />
       {/* Letterbox bars for a cinematic frame. */}
