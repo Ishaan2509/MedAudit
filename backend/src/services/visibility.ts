@@ -28,6 +28,10 @@ export function visibleSnapshot(snapshot: StoreSnapshot, user: AuthUser): StoreS
     feedback: own(snapshot.feedback ?? []),
     // Public escalation/deadline rules (sources and dates) are shown to patients for their reminders.
     deadlineRules: snapshot.deadlineRules ?? [],
+    // Public programme information: active scheme rules, retention schedule, and only the states counsel has enabled.
+    schemeRules: (snapshot.schemeRules ?? []).filter((rule) => rule.active),
+    stateRoutes: (snapshot.stateRoutes ?? []).filter((route) => route.enabled),
+    retentionRules: snapshot.retentionRules ?? [],
     // evidencePolicies, rateRules, packageRules, auditLogs: internal only
   };
 }

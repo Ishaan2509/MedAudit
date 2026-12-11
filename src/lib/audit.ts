@@ -12,6 +12,8 @@ import type {
   PackageRule,
   RateRule,
 } from "./engine/store-core";
+import type { ReferenceDataset } from "./engine/prd-types";
+import { medicineKey, normalizeCode, type ReferenceEntry, type ReferenceLookup } from "./engine/reference-lookup.ts";
 
 export interface AuditedLineResult {
   lineId: string;
@@ -30,6 +32,9 @@ export interface AuditInput {
   policies: EvidencePolicy[];
   rateRules: RateRule[];
   packageRules: PackageRule[];
+  /** Reference datasets (metadata); entries are read through `reference`. Optional so older callers keep working. */
+  referenceDatasets?: ReferenceDataset[];
+  reference?: ReferenceLookup;
   executedAt: string;
   /** Absolute rupee tolerance for arithmetic/price comparisons. Defaults to AUDIT_TOLERANCE_RUPEES. */
   toleranceRupees?: number;
@@ -496,6 +501,134 @@ function specializedChecks(input: AuditInput, line: ExtractedLine, links: Eviden
   return checks;
 }
 
+// ───────────────────────── Reference-data checks (FR-014, FR-015) ─────────────────────────
+
+/** The date a reference must be valid on: the service date, else discharge, else admission (ISO only). */
+function referenceDate(input: AuditInput, line: ExtractedLine) {
+  return isoDate(line.serviceDateTime) ?? isoDate(input.item.dischargeDate) ?? isoDate(input.item.admissionDate);
+}
+function datasetsFor(input: AuditInput, kinds: ReferenceDataset["kind"][], date: string) {
+  return (input.referenceDatasets ?? []).filter((dataset) =>
+    kinds.includes(dataset.kind) && dataset.status === "approved" &&
+    dataset.effectiveFrom <= date && (!dataset.effectiveTo || date <= dataset.effectiveTo));
+}
+function datasetFacts(dataset: ReferenceDataset) {
+  return {
+    datasetId: dataset.id, datasetName: dataset.name, datasetVersion: dataset.version, datasetOwner: dataset.owner,
+    sourceUrl: dataset.sourceUrl ?? dataset.sourceDocumentRef ?? null, effectiveFrom: dataset.effectiveFrom,
+    effectiveTo: dataset.effectiveTo ?? null, sourceVerifiedOn: dataset.verifiedOn,
+  };
+}
+function resolveEntry(input: AuditInput, line: ExtractedLine, datasets: ReferenceDataset[], byMedicine: boolean) {
+  const lookup = input.reference;
+  if (!lookup) return { reason: "no-lookup" as const };
+  const match = line.referenceMatch;
+  if (match) {
+    const dataset = datasets.find((item) => item.id === match.datasetId);
+    if (!dataset) return { reason: "match-outside" as const };
+    const entry = lookup.get(dataset.id, match.key);
+    return entry ? { reason: "ok" as const, entry, dataset, method: match.method, units: match.unitsPerBilledUnit, variant: match.variant } : { reason: "match-missing" as const };
+  }
+  const found: Array<{ entry: ReferenceEntry; dataset: ReferenceDataset }> = [];
+  for (const dataset of datasets) {
+    if (byMedicine && line.medicine?.ingredient && line.medicine.strength && line.medicine.dosageForm) {
+      for (const entry of lookup.byMedicineKey(dataset.id, medicineKey(line.medicine))) found.push({ entry, dataset });
+    } else if (!byMedicine && line.billingCode) {
+      const entry = lookup.get(dataset.id, normalizeCode(line.billingCode));
+      if (entry) found.push({ entry, dataset });
+    }
+  }
+  if (found.length > 1) return { reason: "ambiguous" as const, candidates: found.map((item) => `${item.dataset.id}:${item.entry.key}`) };
+  if (found.length === 1) return { reason: "ok" as const, ...found[0], method: "exact key" as const, units: undefined, variant: undefined };
+  return { reason: "none" as const };
+}
+
+/** FR-014: notified ceiling price for an EXACT formulation. Fuzzy name matches never produce a price finding. */
+function regulatedPriceCheck(input: AuditInput, line: ExtractedLine): AuditCheck {
+  const type: AuditCheckType = "regulated price";
+  if (!["Medicines", "Implants / devices"].includes(line.chargeCategory ?? "")) {
+    return check(input, line, type, "not_applicable", "Verified legitimate", "Notified-price checks apply only to medicines and notified devices.");
+  }
+  const date = referenceDate(input, line);
+  if (!date) return check(input, line, type, "insufficient_evidence", "Insufficient evidence", "Needs verification: the service date is not recorded, so the notification in force on that date cannot be selected.", {}, [], undefined, 0.3);
+  const datasets = datasetsFor(input, ["nppa-ceiling"], date);
+  if (!datasets.length) return check(input, line, type, "not_applicable", "Verified legitimate", "No approved notified-price dataset covers this date, so no regulated-price comparison was made.", { referenceDate: date });
+  const found = resolveEntry(input, line, datasets, true);
+  if (found.reason === "ambiguous") return check(input, line, type, "insufficient_evidence", "Insufficient evidence", "Needs verification: more than one notified entry matches this formulation (for example different packs). A reviewer must choose the exact product.", { candidates: found.candidates.join("; ") }, [], undefined, 0.3);
+  if (found.reason === "match-outside" || found.reason === "match-missing") return check(input, line, type, "insufficient_evidence", "Insufficient evidence", "Needs verification: the mapped reference entry is not in an approved dataset valid on the service date.", { referenceDate: date }, [], undefined, 0.3);
+  if (found.reason !== "ok") {
+    const identity = line.medicine;
+    if (!identity?.ingredient || !identity.strength || !identity.dosageForm) {
+      return check(input, line, type, "insufficient_evidence", "Insufficient evidence", "Needs verification: the exact ingredient, strength and dosage form are not recorded for this line, so a notified price cannot be applied. A similar name is never treated as a match.", { description: line.description }, [], undefined, 0.3);
+    }
+    return check(input, line, type, "not_applicable", "Verified legitimate", "No notified ceiling price matches this exact formulation in the approved datasets; it may not be a scheduled formulation. No price conclusion is drawn.", { medicineKey: medicineKey(identity), referenceDate: date });
+  }
+  const { entry, dataset } = found;
+  const units = found.units;
+  const gst = entry.gstPercent ?? 12;
+  const facts = { ...datasetFacts(dataset), entryKey: entry.key, entryName: entry.name, ceilingPrice: entry.rate, ceilingUnit: entry.unit, gstPercentAssumed: gst, matchMethod: found.method };
+  if (!units || !Number.isFinite(units) || units <= 0) {
+    return check(input, line, type, "insufficient_evidence", "Insufficient evidence", `Needs verification: the formulation matches “${entry.name}”, but how many ${entry.unit.replace(/^per /, "")}s one billed unit contains (the pack basis) has not been confirmed by a reviewer.`, facts, [], undefined, 0.4);
+  }
+  const allowedCents = Math.round(entry.rate * 100 * units * (1 + gst / 100));
+  const billedCents = toCents(line.unit);
+  const difference = Math.max(0, billedCents - allowedCents) * line.quantity / 100;
+  const values = { ...facts, unitsPerBilledUnit: units, allowedPerBilledUnit: allowedCents / 100, billedPerUnit: line.unit, quantity: line.quantity };
+  if (difference > tolerance(input)) {
+    return check(input, line, type, "potential", "Potential discrepancy", `This may exceed the applicable notified price: ${units} × ₹${entry.rate} ${entry.unit} plus ${gst}% GST allows ₹${(allowedCents / 100).toFixed(2)} per billed unit, and ₹${line.unit.toFixed(2)} was billed. Verify the product match and invoice basis. Source: ${dataset.name} (v${dataset.version}, effective ${dataset.effectiveFrom}).`, values, [], Math.round(difference * 100) / 100, found.method === "reviewer" ? 0.85 : 0.7);
+  }
+  return check(input, line, type, "passed", "Verified legitimate", `The billed price is within the notified ceiling for “${entry.name}” including ${gst}% GST (${dataset.name}, v${dataset.version}).`, values, [], undefined, 0.85);
+}
+
+/** FR-015: scheme rates (CGHS, state schemes) are compared only when the beneficiary and provider conditions are verified. */
+function schemeTariffCheck(input: AuditInput, line: ExtractedLine): AuditCheck {
+  const type: AuditCheckType = "scheme tariff";
+  if (line.chargeCategory === "Medicines") return check(input, line, type, "not_applicable", "Verified legitimate", "Medicines are compared with notified prices, not scheme procedure rates.");
+  const date = referenceDate(input, line);
+  if (!date) return check(input, line, type, "not_applicable", "Verified legitimate", "No service date is recorded, so no scheme rate schedule was selected.");
+  const place = [input.item.city, input.item.state].map((value) => (value ?? "").trim().toLowerCase()).filter(Boolean);
+  const datasets = datasetsFor(input, ["cghs-rate", "state-scheme-package"], date).filter((dataset) =>
+    (dataset.cities?.length ? dataset.cities.some((city) => place.includes(city.toLowerCase())) : true) &&
+    (dataset.states.includes("All India") || dataset.states.some((state) => place.includes(state.toLowerCase()))));
+  if (!datasets.length) return check(input, line, type, "not_applicable", "Verified legitimate", "No approved scheme rate schedule covers this city and date.");
+  const found = resolveEntry(input, line, datasets, false);
+  if (found.reason !== "ok") return check(input, line, type, "not_applicable", "Verified legitimate", found.reason === "ambiguous" ? "More than one scheme rate matches this code; no comparison was made." : "No scheme rate is mapped to this bill line.");
+  const { entry, dataset } = found;
+  const ctx = input.item.schemeContext ?? {};
+  const applies = dataset.kind === "cghs-rate"
+    ? !!(ctx.cghsBeneficiary && ctx.cghsEmpanelled && ctx.beneficiaryVerified)
+    : !!(ctx.stateSchemeBeneficiary && ctx.stateSchemeEmpanelled && ctx.beneficiaryVerified);
+  const variant = found.variant ?? ctx.accreditation;
+  const rate = (variant && entry.rates?.[variant]) || entry.rate;
+  const units = found.units ?? 1;
+  const facts = { ...datasetFacts(dataset), entryCode: entry.code ?? entry.key, entryName: entry.name, referenceRate: rate, rateVariant: variant ?? "default", referenceUnit: entry.unit, matchMethod: found.method };
+  if (!applies) {
+    const who = dataset.kind === "cghs-rate" ? "CGHS beneficiaries treated at a CGHS-empanelled hospital" : "eligible scheme beneficiaries at an empanelled hospital";
+    return check(input, line, type, "not_applicable", "Verified legitimate", `Informational only: ${dataset.name} lists ₹${rate} ${entry.unit} for “${entry.name}”, but it applies to ${who}, and that has not been verified for this case. It is not a price cap here and no finding is made.`, { ...facts, informational: true });
+  }
+  const allowedCents = Math.round(rate * 100 * units);
+  const difference = Math.max(0, toCents(line.unit) - allowedCents) * line.quantity / 100;
+  const why = `${dataset.name} applies because the patient is a verified ${dataset.kind === "cghs-rate" ? "CGHS" : "scheme"} beneficiary and the hospital is verified as empanelled${ctx.accreditation ? ` (${ctx.accreditation})` : ""}.`;
+  if (difference > tolerance(input)) {
+    return check(input, line, type, "potential", "Potential discrepancy", `${why} The billed rate ₹${line.unit.toFixed(2)} is above the scheme rate ₹${(allowedCents / 100).toFixed(2)} for “${entry.name}”. Check package terms, approvals and any permitted extras before treating this as a correction.`, { ...facts, unitsPerBilledUnit: units, billedPerUnit: line.unit }, [], Math.round(difference * 100) / 100, 0.8);
+  }
+  return check(input, line, type, "passed", "Verified legitimate", `${why} The billed rate is within the scheme rate for “${entry.name}”.`, { ...facts, unitsPerBilledUnit: units }, [], undefined, 0.85);
+}
+
+/** Case-level PM-JAY note: covered treatment of a verified beneficiary at an empanelled hospital is meant to be cashless. */
+export function assessSchemeCoverage(item: AuditCase, datasets: ReferenceDataset[] = []) {
+  const ctx = item.schemeContext;
+  if (!ctx) return undefined;
+  if (ctx.pmjayBeneficiary && ctx.pmjayEmpanelled && ctx.beneficiaryVerified) {
+    const pmjay = datasets.find((dataset) => dataset.kind === "pmjay-package" && dataset.status === "approved");
+    return { status: "review" as const, rationale: `The patient is a verified PM-JAY beneficiary and the hospital is verified as PM-JAY empanelled. Treatment that falls within a covered package is meant to be cashless, so charges to the patient for it may be a policy / authorization mismatch. A reviewer must check whether the treatment was a covered package and whether pre-authorisation was requested.${pmjay ? ` Package reference: ${pmjay.name} (v${pmjay.version}).` : " No approved PM-JAY package list is loaded."}` };
+  }
+  if (ctx.pmjayBeneficiary || ctx.cghsBeneficiary || ctx.stateSchemeBeneficiary) {
+    return { status: "unverified" as const, rationale: "The patient declared scheme membership, but the membership and the hospital's empanelment have not been verified by a reviewer. Scheme rates are not applied until both are verified." };
+  }
+  return { status: "not applicable" as const, rationale: "No scheme membership was declared, so scheme rates are informational only for this case." };
+}
+
 export function auditBill(input: AuditInput): AuditedLineResult[] {
   return input.lines.map((line) => {
     if (line.status === "Unknown") {
@@ -503,6 +636,7 @@ export function auditBill(input: AuditInput): AuditedLineResult[] {
       const types:AuditCheckType[] = [
         "arithmetic","evidence completeness","phantom billing","duplicate","incorrect quantity",
         "incorrect pricing","upcoding","unbundling","medical necessity","package overlap","incorrect duration",
+        "regulated price","scheme tariff",
       ];
       const checks=types.map((type)=>check(input,line,type,"insufficient_evidence","Insufficient evidence",rationale,{},[],undefined,0.2));
       return {lineId:line.id,outcome:"Insufficient evidence",rationale,checks};
@@ -517,6 +651,8 @@ export function auditBill(input: AuditInput): AuditedLineResult[] {
       pricingCheck(input, line,links),
       ...specializedChecks(input, line, links),
       durationCheck(input, line, links),
+      regulatedPriceCheck(input, line),
+      schemeTariffCheck(input, line),
     ];
     const contradictory = input.evidenceLinks.filter((link) => link.caseId === line.caseId && link.lineId === line.id && link.relationship === "contradictory" && link.reviewStatus === "accepted");
     if (contradictory.length) {

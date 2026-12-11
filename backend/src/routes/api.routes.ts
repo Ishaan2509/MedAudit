@@ -14,6 +14,7 @@ import type { Services } from "../container.js";
 import type { AuthUser } from "../../../src/lib/actions-meta.ts";
 import { hasCaseAccess, todayIST, validateUploadFile, type StoreSnapshot } from "../../../src/lib/engine/store-core.ts";
 import { renderReportHtml } from "../../../src/lib/report-export.ts";
+import { prdRouter } from "./prd.routes.js";
 
 const credentials = z.object({ email: z.string().min(3).max(254), password: z.string().min(1).max(200) });
 const registration = credentials.extend({ name: z.string().min(2).max(100) });
@@ -393,6 +394,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     res.send(file.data);
   });
 
+  router.use(prdRouter(getServices));
   return router;
 }
 

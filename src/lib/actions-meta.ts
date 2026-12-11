@@ -95,4 +95,14 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   applyExtraction: { roles: STAFF, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, source: "analyst", model: undefined }] },
   recordAccessEvent: { roles: STAFF, internal: true },
   recordAutomationResult: { roles: STAFF, internal: true },
+  // ── reference data (FR-014, FR-015, FR-038) ──
+  createReferenceDataset: { roles: STAFF, inject: withInput("actor") },
+  // Entries are written by PUT /reference/datasets/:id/entries, which then records the import itself.
+  recordReferenceImport: { roles: STAFF, internal: true },
+  reviewReferenceDataset: { roles: STAFF, inject: withInput("actor") },
+  retireReferenceDataset: { roles: STAFF, inject: withInput("actor") },
+  setLineReferenceMatch: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  clearLineReferenceMatch: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  setLineMedicine: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  saveSchemeContext: { roles: BOTH, caseId: inputCase, inject: (args, user) => [{ ...obj(args[0]), actor: user.name, role: user.role }] },
 };

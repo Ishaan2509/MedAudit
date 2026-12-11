@@ -9,6 +9,7 @@ import {
   usePackageRules, useRateRules,
 } from "@/lib/services";
 import type { ChargeCategory } from "@/lib/services";
+import { ReferenceDatasetsPanel } from "@/components/prd/ReferenceDatasetsPanel";
 
 const categories:ChargeCategory[] = [
   "Laboratory tests","Radiology / imaging","Medicines","Consumables","Surgery",
@@ -39,6 +40,7 @@ export default function ReferenceDataPage() {
   return <div className="mx-auto max-w-[1440px]">
     <header><p className="text-sm text-[#718079]">Evidence rules and source-linked rate references</p><h1 className="mt-1 font-serif text-3xl font-semibold text-[#164d40]">Reference data</h1></header>
     <p className="mt-3 rounded-xl border border-[#e9d4a7] bg-[#fffaf0] p-4 text-sm text-[#65756f]">Rates and package terms are not universal price caps. Each rule remains a draft until reviewed against its source, hospital, payer and effective period. Only the file details are recorded here; the file itself is not stored.</p>
+    <div className="mt-6"><ReferenceDatasetsPanel/></div>
 
     <section className="surface mt-6 p-5"><h2 className="font-semibold">Add source document metadata</h2><p className="mt-1 text-sm text-[#65756f]">Record a tariff, agreement or schedule as a source. The selected file is not uploaded or retained.</p><form className="mt-4 grid gap-3 md:grid-cols-3" onSubmit={async (event)=>{event.preventDefault();const form=event.currentTarget;const data=new FormData(form);const file=data.get("sourceFile");if(!(file instanceof File)){toast.error("Choose a source file");return;}const result=await createReferenceDocument({name:file.name,evidenceType:String(data.get("sourceType")??""),mimeType:file.type,sizeBytes:file.size,actor:refActor});showResult(result);if(result.ok)form.reset();}}><input name="sourceType" required placeholder="Source type (e.g. hospital tariff)" className="h-10 rounded-lg border border-[#dce7e1] px-3 text-sm"/><input name="sourceFile" type="file" required className="rounded-lg border border-[#dce7e1] p-2 text-sm"/><button className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#1e7a5f] px-4 text-sm font-semibold text-white"><Upload size={16}/>Record source</button></form>{documents.length?<div className="mt-4 grid gap-2 md:grid-cols-2">{documents.map((document)=><div key={document.id} className="rounded-lg border border-[#e8efeb] p-3 text-sm"><b>{document.name}</b><p className="mt-1 text-xs text-[#718079]">{document.evidenceType} · metadata only · {document.size}</p></div>)}</div>:<p className="mt-4 text-sm text-[#718079]">No reference sources are recorded.</p>}</section>
 

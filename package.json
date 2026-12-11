@@ -13,11 +13,12 @@
     "test:workflow": "node --experimental-strip-types --test src/lib/mock-workflow.test.mjs",
     "test:guidance": "node --experimental-strip-types --test src/lib/guidance.test.mjs src/lib/mvp-features.test.mjs src/lib/review-findings.test.mjs",
     "test:adversarial": "node --experimental-strip-types --test src/lib/adv-engine.test.mjs src/lib/adv-store.test.mjs src/lib/adv-e2e.test.mjs && node --experimental-strip-types --test src/lib/adv-storage.test.mjs",
-    "test": "npm run test:audit && npm run test:api && npm run test:workflow && npm run test:guidance && npm run test:adversarial && npm run test:backend",
+    "test": "npm run test:audit && npm run test:api && npm run test:workflow && npm run test:guidance && npm run test:adversarial && npm run test:prd && npm run test:backend",
     "test:backend": "npm test --prefix backend",
     "typecheck": "tsc --noEmit && npm run typecheck --prefix backend",
     "dev:api": "npm run dev --prefix backend",
-    "seed": "npm run seed --prefix backend"
+    "seed": "npm run seed --prefix backend",
+    "test:prd": "node --experimental-strip-types --test src/lib/prd-*.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.8",

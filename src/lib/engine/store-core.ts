@@ -1,6 +1,16 @@
 // ENGINE CORE — framework-free workflow state machine shared by the browser demo store and the Express API.
 // Do not import React, Next.js or browser-only modules here. React hooks live in ../store.ts.
-import { AUDIT_TOLERANCE_RUPEES, auditBill, auditBillTotal, isoDate, reconcileInsurance } from "../audit.ts";
+import { AUDIT_TOLERANCE_RUPEES, assessSchemeCoverage, auditBill, auditBillTotal, isoDate, reconcileInsurance } from "../audit.ts";
+import { createMemoryReference, referenceLookup, setReferenceProvider, type ReferenceEntry } from "./reference-lookup.ts";
+import { DEMO_REFERENCE_DATASETS, DEMO_REFERENCE_ENTRIES } from "./reference-demo.ts";
+import { DEFAULT_SCHEME_RULES } from "./scheme-data.ts";
+import { DEFAULT_STATE_ROUTES } from "./state-routes-data.ts";
+import { DEFAULT_RETENTION_RULES } from "./retention-data.ts";
+import type {
+  AssistanceRecord, CasePayment, DocumentClassification, MedicineIdentity, NegotiationAuthorization, OutboundCommunication,
+  ReferenceDataset, ReferenceMatch, RetentionRule, SafetyFlag, SchemeContext, SchemeRule, StateLegalRoute,
+} from "./prd-types.ts";
+export type * from "./prd-types.ts";
 
 export type CaseStatus =
   | "Draft" | "Submitted / Intake Pending" | "Documents Received"
@@ -23,7 +33,8 @@ export type AuditCheckType =
   | "arithmetic" | "duplicate" | "unbundling" | "upcoding"
   | "incorrect quantity" | "phantom billing" | "incorrect pricing"
   | "medical necessity" | "incorrect duration" | "package overlap"
-  | "evidence completeness" | "insurance reconciliation";
+  | "evidence completeness" | "insurance reconciliation"
+  | "regulated price" | "scheme tariff";
 
 export interface NormalizedService {
   concept: string;
@@ -266,6 +277,12 @@ export interface AuditDocument {
   qualityStatus?: "not assessed" | "readable" | "low quality" | "unreadable";
   extractedPages?: Array<{ pageNumber: number; text: string; confidence: number }>;
   storageStatus?: "metadata only" | "stored externally";
+  /** Automated / user document-type classification with confidence (FR-006). */
+  classification?: DocumentClassification;
+  /** Result of the upload safety scan (NFR-01). */
+  scan?: { status: "clean" | "rejected" | "not scanned"; engine: string; at: string; detail?: string };
+  /** Set when the file bytes were purged (deletion request or retention); the metadata row remains as a record. */
+  purgedAt?: string;
 }
 
 export interface ExtractedLine {
@@ -311,6 +328,12 @@ export interface ExtractedLine {
   requiresClinicalReview?: boolean;
   /** True once an analyst has checked an edited quantity against the source page. */
   quantityValidated?: boolean;
+  /** Medicines: exact formulation read from the bill or entered by a reviewer (FR-014). */
+  medicine?: MedicineIdentity;
+  /** Exact mapping to an NPPA / CGHS / scheme / tariff entry (FR-014, FR-015). */
+  referenceMatch?: ReferenceMatch;
+  /** Where the row sits on its page: [ymin, xmin, ymax, xmax] scaled 0–1000 (FR-007). */
+  sourceRegion?: [number, number, number, number];
 }
 
 export interface InsuranceReview {
@@ -400,6 +423,27 @@ export interface AuditCase {
   policyTerms?: PolicyTerms;
   /** Dates the user supplies for insurer grievance deadlines and escalation (FR-024, FR-025). */
   claimTimeline?: ClaimTimeline;
+  /** Beneficiary and provider facts that decide whether a scheme rate applies (FR-015). */
+  schemeContext?: SchemeContext;
+  /** Scheme screening, hardship request and payment-plan request (FR-030 – FR-032). */
+  assistance?: AssistanceRecord;
+  /** FR-029 (feature-flagged): scoped authorizations and every outbound contact made under them. */
+  negotiationAuthorizations?: NegotiationAuthorization[];
+  outboundCommunications?: OutboundCommunication[];
+  /** Staff accounts assigned to this case; analysts and case managers see only cases assigned to them. */
+  assignedStaffIds?: string[];
+  /** Platform fee for expert review (when payments are switched on). */
+  payment?: CasePayment;
+  /** Urgent safety concerns raised by the patient (PRD §10.3). */
+  safetyFlags?: SafetyFlag[];
+  /** Dispute preservation: retention purges and deletion requests skip a case on legal hold. */
+  legalHold?: { by: string; at: string; reason: string };
+  /** Set when the case reached Resolved / Closed (retention clock). */
+  closedAt?: string;
+  /** Set when the patient deleted the case: personal details and files are removed, a tombstone remains. */
+  deletedAt?: string;
+  /** Case-level scheme applicability from the last audit run (FR-015, PM-JAY cashless note). */
+  schemeAssessment?: { status: "review" | "unverified" | "not applicable"; rationale: string; at: string };
 }
 
 export interface CaregiverGrant {
@@ -516,6 +560,14 @@ export interface StoreSnapshot {
   lineCorrections: LineCorrection[];
   feedback: FeedbackItem[];
   deadlineRules: DeadlineRule[];
+  /** Reference datasets (metadata and governance; entries live behind reference-lookup). */
+  referenceDatasets: ReferenceDataset[];
+  /** Scheme and assistance-programme eligibility rules (FR-030). */
+  schemeRules: SchemeRule[];
+  /** State/UT legal applicability and complaint-route matrix (§10.4). */
+  stateRoutes: StateLegalRoute[];
+  /** Retention schedule by category (§10.1). */
+  retentionRules: RetentionRule[];
 }
 
 export const DEFAULT_DEADLINE_RULES: DeadlineRule[] = [
@@ -535,6 +587,10 @@ export function normalizeSnapshot(next: StoreSnapshot): StoreSnapshot {
     billVersions: value.billVersions ?? [], reportSnapshots: value.reportSnapshots ?? [], lineCorrections: value.lineCorrections ?? [],
     feedback: value.feedback ?? [],
     deadlineRules: value.deadlineRules?.length ? value.deadlineRules : structuredClone(DEFAULT_DEADLINE_RULES),
+    referenceDatasets: value.referenceDatasets ?? [],
+    schemeRules: value.schemeRules?.length ? value.schemeRules : structuredClone(DEFAULT_SCHEME_RULES),
+    stateRoutes: value.stateRoutes?.length ? value.stateRoutes : structuredClone(DEFAULT_STATE_ROUTES),
+    retentionRules: value.retentionRules?.length ? value.retentionRules : structuredClone(DEFAULT_RETENTION_RULES),
   };
 }
 
@@ -691,8 +747,30 @@ const seedSnapshot: StoreSnapshot = {
   lineCorrections: [],
   feedback: [],
   deadlineRules: structuredClone(DEFAULT_DEADLINE_RULES),
+  referenceDatasets: structuredClone(DEMO_REFERENCE_DATASETS),
+  schemeRules: structuredClone(DEFAULT_SCHEME_RULES),
+  stateRoutes: structuredClone(DEFAULT_STATE_ROUTES),
+  retentionRules: structuredClone(DEFAULT_RETENTION_RULES),
 };
 let snapshot: StoreSnapshot = structuredClone(seedSnapshot);
+
+// Reference entries for the browser demo (the API server installs its own provider backed by MongoDB).
+const REFERENCE_STORAGE_KEY = "medaudit-demo-reference:v1";
+const demoReference = createMemoryReference(structuredClone(DEMO_REFERENCE_ENTRIES));
+setReferenceProvider(demoReference);
+/** Browser demo only: replace a draft dataset's entries in memory (and localStorage). */
+export function replaceDemoReferenceEntries(datasetId: string, entries: ReferenceEntry[]) {
+  demoReference.replace(datasetId, entries);
+  if (typeof window === "undefined" || !persistLocal) return;
+  try { window.localStorage.setItem(REFERENCE_STORAGE_KEY, JSON.stringify(demoReference.dump())); } catch { /* storage full or blocked */ }
+}
+function hydrateDemoReference() {
+  if (typeof window === "undefined" || !persistLocal) return;
+  try {
+    const raw = window.localStorage.getItem(REFERENCE_STORAGE_KEY);
+    if (raw) for (const [datasetId, entries] of Object.entries(JSON.parse(raw) as Record<string, ReferenceEntry[]>)) demoReference.replace(datasetId, entries);
+  } catch { /* keep the demo entries */ }
+}
 
 const listeners = new Set<() => void>();
 let hydrated = false;
@@ -716,7 +794,7 @@ export const EMPTY_SNAPSHOT: StoreSnapshot = {
   cases: [], documents: [], findings: [], lineItems: [], notifications: [], auditLogs: [],
   evidenceLinks: [], evidenceRequests: [], evidencePolicies: [], auditChecks: [], auditReviews: [],
   rateRules: [], packageRules: [], billVersions: [], reportSnapshots: [], lineCorrections: [],
-  feedback: [], deadlineRules: [],
+  feedback: [], deadlineRules: [], referenceDatasets: [], schemeRules: [], stateRoutes: [], retentionRules: [],
 };
 /** Fresh copy of the demo seed data (used to seed a new database and by the demo reset). */
 export function getSeedSnapshot(): StoreSnapshot { return structuredClone(seedSnapshot); }
@@ -745,6 +823,7 @@ export function setSnapshot(next: StoreSnapshot) {
 
 export function hydrateStore() {
   if (typeof window === "undefined" || hydrated || !persistLocal) return;
+  hydrateDemoReference();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) {
@@ -766,6 +845,7 @@ export function hydrateStore() {
           feedback: saved.feedback ?? [],
           deadlineRules: saved.deadlineRules?.length ? saved.deadlineRules : structuredClone(DEFAULT_DEADLINE_RULES),
         };
+        snapshot = normalizeSnapshot({ ...snapshot, referenceDatasets: saved.referenceDatasets ?? structuredClone(DEMO_REFERENCE_DATASETS) });
       }
     }
   } catch {
@@ -809,9 +889,15 @@ export function resetMockState() {
     lineCorrections: [],
     feedback: [],
     deadlineRules: structuredClone(DEFAULT_DEADLINE_RULES),
+    referenceDatasets: structuredClone(DEMO_REFERENCE_DATASETS),
+    schemeRules: structuredClone(DEFAULT_SCHEME_RULES),
+    stateRoutes: structuredClone(DEFAULT_STATE_ROUTES),
+    retentionRules: structuredClone(DEFAULT_RETENTION_RULES),
   };
   if (typeof window !== "undefined") {
-    try { window.localStorage.removeItem(STORAGE_KEY); window.localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* storage unavailable */ }
+    try { window.localStorage.removeItem(STORAGE_KEY); window.localStorage.removeItem(LEGACY_STORAGE_KEY); window.localStorage.removeItem(REFERENCE_STORAGE_KEY); } catch { /* storage unavailable */ }
+    for (const datasetId of demoReference.datasets()) demoReference.remove(datasetId);
+    for (const [datasetId, entries] of Object.entries(DEMO_REFERENCE_ENTRIES)) demoReference.replace(datasetId, structuredClone(entries));
   }
   emit();
   persist();
@@ -920,6 +1006,8 @@ export function runCaseAudit(caseId: string, actor = "MedAudit rules engine") {
     policies:snapshot.evidencePolicies,
     rateRules:snapshot.rateRules,
     packageRules:snapshot.packageRules,
+    referenceDatasets:snapshot.referenceDatasets,
+    reference:referenceLookup(),
     executedAt,
   });
   const checks = results.flatMap((result) => result.checks.map((check) => ({...check,id:addId("CHECK"),runId})));
@@ -933,6 +1021,7 @@ export function runCaseAudit(caseId: string, actor = "MedAudit rules engine") {
     approved:item.insurance.amountApproved,
   }) : undefined;
   const billTotalCheck = auditBillTotal(item, caseLines);
+  const scheme = assessSchemeCoverage(item, snapshot.referenceDatasets);
   const currentChecks = new Map<string,string[]>();
   for (const check of checks) currentChecks.set(check.lineId,[...(currentChecks.get(check.lineId) ?? []),check.id]);
   snapshot = {
@@ -942,7 +1031,7 @@ export function runCaseAudit(caseId: string, actor = "MedAudit rules engine") {
       ...entry,
       status:"Expert Review",
       nextAction:"An analyst must review the automated checks and supporting evidence",
-      billTotalCheck,qualityReviewed:false,qualityReviewedBy:undefined,qualityReviewedAt:undefined,
+      billTotalCheck,schemeAssessment:scheme?{...scheme,at:executedAt}:undefined,qualityReviewed:false,qualityReviewedBy:undefined,qualityReviewedAt:undefined,
       lastUpdated:dateOnly(executedAt),
       ...(entry.insurance&&insuranceReconciliation?{insurance:{
         ...entry.insurance,

@@ -8,8 +8,13 @@ import { GoogleOAuthClient, type GoogleClient } from "./services/google.js";
 import { GeminiBillExtractor, GeminiSupportingReader, type BillExtractor, type SupportingReader } from "./services/extraction.js";
 import { GeminiTranslator, type Translator } from "./services/translation.js";
 import { MemoryUserStore, MongoUserStore, type UserStore } from "./store/user-store.js";
+import { MemoryReferenceStore, MongoReferenceStore, ReferenceCache, checksumOf, type ReferenceStore } from "./store/reference-store.js";
+import { DEMO_REFERENCE_DATASETS, DEMO_REFERENCE_ENTRIES } from "../../src/lib/engine/reference-demo.ts";
 
-export interface Services { runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
+/** Actions that read reference entries through the engine's synchronous lookup. */
+const REFERENCE_ACTIONS = new Set(["runCaseAudit", "setLineReferenceMatch"]);
+
+export interface Services { references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
@@ -31,7 +36,10 @@ export function buildServices(options: BuildOptions = {}): Services {
   const mailer = options.mailer === undefined ? (env.emailEnabled ? new ResendMailer(env.RESEND_API_KEY!, env.EMAIL_FROM!) : undefined) : options.mailer ?? undefined;
   const reader = options.reader === undefined ? (extractionMode === "ai" ? new GeminiSupportingReader() : undefined) : options.reader ?? undefined;
   const translator = options.translator === undefined ? (env.GEMINI_API_KEY && env.GEMINI_MODEL ? new GeminiTranslator() : undefined) : options.translator ?? undefined;
-  return { runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
+  const references: ReferenceStore = kind === "memory" ? new MemoryReferenceStore() : new MongoReferenceStore();
+  const referenceCache = new ReferenceCache(references);
+  runner.setPrepareHook(async (action, snapshot) => { if (REFERENCE_ACTIONS.has(action)) await referenceCache.sync(snapshot.referenceDatasets ?? []); });
+  return { references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
 }
 
 let shared: Promise<Services> | undefined;
@@ -43,7 +51,7 @@ export function getServices(): Promise<Services> {
       const services = buildServices();
       await services.runner.ensureInitialised();
       await services.users.init?.();
-      if (env.seedDemoData) await services.auth.ensureDemoUsers();
+      if (env.seedDemoData) { await services.auth.ensureDemoUsers(); await ensureDemoReferences(services); }
       return services;
     })().catch((error: unknown) => { shared = undefined; throw error; });
   }
@@ -52,3 +60,12 @@ export function getServices(): Promise<Services> {
 
 /** Tests only: run the app against services built with injected fakes (Google, extraction, encryption key). */
 export function useServicesForTesting(services: Services) { shared = Promise.resolve(services); }
+
+/** Demo databases get the fictional demo reference entries (only when SEED_DEMO_DATA=true). */
+export async function ensureDemoReferences(services: Pick<Services, "references">) {
+  for (const dataset of DEMO_REFERENCE_DATASETS) {
+    if (await services.references.has(dataset.id)) continue;
+    const entries = DEMO_REFERENCE_ENTRIES[dataset.id] ?? [];
+    await services.references.put(dataset.id, entries, checksumOf(entries));
+  }
+}

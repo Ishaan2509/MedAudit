@@ -12,12 +12,17 @@ import type { StateStore } from "../store/state-store.ts";
  * The engine keeps its state in module-level variables, so requests inside ONE process are serialised by a mutex,
  * and across processes by compare-and-set on `rev`.
  */
+/** Runs before an action with the loaded snapshot (the server uses it to refresh reference entries the engine reads). */
+export type PrepareHook = (action: string, snapshot: StoreSnapshot) => Promise<void>;
 export interface ActionOutcome { status: number; body: { ok: boolean; message: string; [key: string]: unknown } }
 
 const MAX_RETRIES = 6;
 
 export class EngineRunner {
   private chain: Promise<unknown> = Promise.resolve();
+  private prepare?: PrepareHook;
+  /** Installed by the container once all services exist. */
+  setPrepareHook(hook: PrepareHook) { this.prepare = hook; }
   constructor(private readonly store: StateStore, options: { maxUploadBytes: number; seedDemoData: boolean; demoExtraction?: boolean }) {
     configureEngine({ persistLocal: false, maxUploadBytes: options.maxUploadBytes, emptyServerSnapshot: true, demoExtraction: options.demoExtraction ?? true });
     this.seedDemoData = options.seedDemoData;
@@ -86,6 +91,7 @@ export class EngineRunner {
 
       for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
         const { rev } = await this.loadInto();
+        if (this.prepare) { await this.prepare(action, getSnapshot()); }
         const snapshot = getSnapshot();
 
         if (user.role === "patient") {

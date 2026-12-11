@@ -6,6 +6,7 @@
 import * as S from "./engine/store-core.ts";
 import * as F from "./mock.ts";
 import * as X from "./engine/extensions.ts";
+import * as R from "./engine/reference-admin.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -65,6 +66,15 @@ export const localActions = {
   applyExtraction: X.applyExtraction,
   recordAccessEvent: X.recordAccessEvent,
   recordAutomationResult: X.recordAutomationResult,
+  // reference data and scheme applicability (FR-014, FR-015, FR-038)
+  createReferenceDataset: R.createReferenceDataset,
+  recordReferenceImport: R.recordReferenceImport,
+  reviewReferenceDataset: R.reviewReferenceDataset,
+  retireReferenceDataset: R.retireReferenceDataset,
+  setLineReferenceMatch: R.setLineReferenceMatch,
+  clearLineReferenceMatch: R.clearLineReferenceMatch,
+  setLineMedicine: R.setLineMedicine,
+  saveSchemeContext: R.saveSchemeContext,
 } as const;
 
 export type LocalActions = typeof localActions;

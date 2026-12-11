@@ -35,7 +35,10 @@ app.use((req, res, next) => {
 });
 
 app.use(cookieParser());
-app.use(express.json({ limit: "1mb", strict: true }));
+// Reference-data imports (official rate lists as CSV) may be a few MB; everything else stays at 1 MB.
+const smallJson = express.json({ limit: "1mb", strict: true });
+const largeJson = express.json({ limit: "4mb", strict: true });
+app.use((req, res, next) => (req.path.startsWith("/api/v1/reference/") ? largeJson : smallJson)(req, res, next));
 
 app.get("/", (_req, res) => {
   res.status(200).json({ data: { service: "medaudit-api", apiVersion: "v1" } });

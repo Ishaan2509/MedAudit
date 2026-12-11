@@ -224,6 +224,10 @@ export const EXTRACTION_CONFIDENCE_THRESHOLD = 0.9;
 export interface ExtractedRowInput {
   description: string; quantity: number; unitRate: number; amount: number;
   page?: number; confidence?: number; category?: string; code?: string; serviceDate?: string; documentId?: string;
+  /** Printed medicine formulation (FR-014); only complete identities are kept. */
+  medicine?: { ingredient: string; strength: string; dosageForm: string; packSize?: string; brand?: string };
+  /** Row position on its page, [ymin, xmin, ymax, xmax] on a 0–1000 scale (FR-007). */
+  box?: [number, number, number, number];
 }
 
 /**
@@ -272,6 +276,9 @@ export function applyExtraction(input: {
         : `Entered by ${input.actor} from ${document.name}${page ? `, page ${page}` : ""}.`,
       billingCode: row.code?.trim() || undefined, serviceDateTime: serviceDate,
       ...(category === "Medicines" ? { medicineBillingBasis: "unknown" as const } : {}),
+      ...(row.medicine?.ingredient && row.medicine.strength && row.medicine.dosageForm && (category === "Medicines" || category === "Implants / devices")
+        ? { medicine: { ingredient: clip(row.medicine.ingredient), strength: clip(row.medicine.strength), dosageForm: clip(row.medicine.dosageForm), packSize: row.medicine.packSize ? clip(row.medicine.packSize) : undefined, brand: row.medicine.brand ? clip(row.medicine.brand) : undefined } } : {}),
+      ...(validBox(row.box) ? { sourceRegion: row.box } : {}),
     });
     if (page) {
       links.push({
@@ -336,3 +343,8 @@ export function recordAccessEvent(input: { caseId?: string; action: string; deta
 }
 
 function round(value: number, places: number) { const f = 10 ** places; return Math.round(value * f) / f; }
+
+const clip = (value: string) => String(value).replace(/\s+/g, " ").trim().slice(0, 120);
+function validBox(box: unknown): box is [number, number, number, number] {
+  return Array.isArray(box) && box.length === 4 && box.every((v) => Number.isInteger(v) && v >= 0 && v <= 1000) && box[2] > box[0] && box[3] > box[1];
+}

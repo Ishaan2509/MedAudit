@@ -218,3 +218,13 @@ export async function uploadCaseFiles(caseId: string, files: File[]): Promise<{ 
 export async function endSession() {
   if (API_MODE) await signOut(); else setSession(null);
 }
+
+/** Generic JSON call to the API (used by the PRD feature clients in prd-client.ts). */
+export function apiCall<T>(path: string, init: RequestInit = {}) { return request<T>(path, init); }
+/** Calls an endpoint that returns { result, snapshot } and adopts the snapshot. */
+export async function apiResultCall<R extends ActionResult = ActionResult>(path: string, init: RequestInit = {}): Promise<R & Record<string, unknown>> {
+  const reply = await request<{ result: R & Record<string, unknown>; snapshot?: StoreSnapshot }>(path, init);
+  if (reply.data?.snapshot) setSnapshot(reply.data.snapshot);
+  return reply.data?.result ?? ({ ok: false, message: reply.message ?? "The request could not be completed" } as R & Record<string, unknown>);
+}
+export const API_BASE = BASE;
