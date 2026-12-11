@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * who is acting, instead of hard-coded names. It is NOT security: real authentication (passwords, Google sign-in,
  * server-side authorization) belongs to the backend and must replace this before any real use.
  */
-export type Session = { role: "patient" | "staff"; name: string; userId: string };
+export type Session = { role: "patient" | "staff"; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
 
 const KEY = "medaudit-session-v1";
 const listeners = new Set<() => void>();

@@ -7,6 +7,9 @@ import type { Services } from "../container.js";
 import { env } from "../config/env.js";
 import { timingSafeEqual } from "node:crypto";
 import { dispatchNotifications } from "../services/notifier.js";
+import { sendAuthError } from "./http.js";
+import { COOKIE_NAME as COOKIE_NAME_FOR_DELETE } from "../middleware/auth.js";
+import { STAFF_ROLES, type StaffRole } from "../../../src/lib/engine/prd-types.ts";
 
 const safeEqual = (a: string | undefined, b: string | undefined) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** Daily housekeeping steps registered by later features (reminders, retention). Each returns a short summary. */
@@ -18,6 +21,13 @@ export const dailyTasks: Array<[string, DailyTask]> = [
     return outcome.body.message;
   }],
   ["notifications", async (services) => (await dispatchNotifications(services)).message],
+  ["retention", async (services) => {
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const outcome = await services.runner.runAction("runRetention", [{ today }], { id: "system-scheduler", name: "Retention scheduler", role: "staff" }, { internal: true });
+    const ids = (outcome.body as { documentIds?: string[] }).documentIds ?? [];
+    for (const fileId of ids) await services.files.remove(fileId);
+    return outcome.body.message;
+  }],
 ];
 import { parseReferenceCsv } from "../../../src/lib/engine/reference-lookup.ts";
 
@@ -84,6 +94,44 @@ export function prdRouter(getServices: () => Promise<Services>) {
     }
     console.log(`[cron] ${JSON.stringify(summary)}`);
     res.json({ data: summary });
+  });
+
+  // Account deletion (patients): every owned case is deleted first; refused while any of them is on legal hold.
+  router.delete("/auth/me", requireUser, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "patient") return void bad(res, 403, "FORBIDDEN", "Staff accounts are removed by an administrator");
+    if ((req.body as { confirm?: unknown } | undefined)?.confirm !== "DELETE") return void bad(res, 400, "VALIDATION", "Type DELETE to confirm");
+    const services = await getServices();
+    const owned = await services.runner.read((state) => state.cases.filter((item) => item.ownerId === user.id && !item.deletedAt).map((item) => ({ id: item.id, hold: !!item.legalHold })));
+    if (owned.some((item) => item.hold)) return void bad(res, 409, "LEGAL_HOLD", "One of your cases is under a legal hold, so the account cannot be deleted yet. Contact us.");
+    for (const item of owned) {
+      const outcome = await services.runner.runAction("requestCaseDeletion", [{ caseId: item.id, confirm: true }], user);
+      for (const fileId of (outcome.body as { documentIds?: string[] }).documentIds ?? []) await services.files.remove(fileId);
+    }
+    // Caregiver access granted to this person on other people's cases ends with the account.
+    await services.auth.deleteAccount(user.id);
+    res.clearCookie(COOKIE_NAME_FOR_DELETE, { path: "/" });
+    res.json({ data: { ok: true, deletedCases: owned.length } });
+  });
+
+  // Staff sub-roles and second-factor resets: administrators only.
+  const isAdmin = (req: import("express").Request) => req.user?.role === "staff" && (req.user.staffRole ?? "admin") === "admin";
+  router.put("/admin/users/:id/role", requireUser, async (req, res) => {
+    if (!isAdmin(req)) return void bad(res, 403, "FORBIDDEN", "Administrators only");
+    const role = (req.body as { role?: unknown } | undefined)?.role;
+    if (typeof role !== "string" || !(STAFF_ROLES as string[]).includes(role)) return void bad(res, 400, "VALIDATION", "Choose a staff role");
+    if (req.params.id === req.user!.id && role !== "admin") return void bad(res, 400, "VALIDATION", "You cannot remove your own administrator role");
+    const services = await getServices();
+    try { await services.auth.setStaffRole(String(req.params.id), role as StaffRole); }
+    catch (error) { if (sendAuthError(res, error)) return; throw error; }
+    await services.runner.runAction("recordAccessEvent", [{ action: "Staff role changed", detail: `${req.params.id} → ${role}`, actor: req.user!.name }], req.user!, { internal: true }).catch(() => undefined);
+    res.json({ data: { ok: true, role } });
+  });
+  router.post("/admin/users/:id/mfa-reset", requireUser, async (req, res) => {
+    if (!isAdmin(req)) return void bad(res, 403, "FORBIDDEN", "Administrators only");
+    const services = await getServices();
+    await services.auth.resetMfa(String(req.params.id));
+    res.json({ data: { ok: true } });
   });
 
   router.get("/admin/jobs", requireUser, async (req, res) => {

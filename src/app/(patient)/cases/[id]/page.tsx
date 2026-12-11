@@ -22,6 +22,7 @@ import { DocumentTypeCheck } from "@/components/prd/DocumentTypeCheck";
 import { AssistancePanel } from "@/components/prd/AssistancePanel";
 import { SchemeContextForm } from "@/components/prd/SchemeContextForm";
 import { StateRoutesNotice } from "@/components/prd/StateRoutesNotice";
+import { DeleteCaseButton } from "@/components/prd/DeleteCaseButton";
 
 const baseTabs = ["Overview","Documents","Extracted Bill","Audit Findings","Insurance Review","Claim & Deadlines","Report","Help paying","Prices & schemes","Sharing","Feedback","Timeline"];
 
@@ -79,7 +80,7 @@ export default function CaseDetailPage() {
     {tab==="Claim & Deadlines" && insured && <div className="mt-6"><ClaimPanel item={item} actor={actor}/></div>}
     {tab==="Help paying" && <div className="mt-6"><AssistancePanel item={item} actor={actor} isOwner={isOwner}/></div>}
     {tab==="Prices & schemes" && <div className="mt-6 space-y-6"><section className="surface p-6"><h2 className="font-semibold">Government scheme rates</h2><p className="mt-1 text-sm text-[#65756f]">CGHS, PM-JAY and state-scheme rates apply only to scheme members treated at a hospital empanelled under that scheme. Tell us if that is you; a reviewer will verify it before any scheme rate is used.</p><div className="mt-4"><SchemeContextForm item={item} actor={actor}/></div></section><StateRoutesNotice state={item.state}/></div>}
-    {tab==="Sharing" && <div className="mt-6"><CaregiverPanel item={item} isOwner={isOwner} actor={actor} actorId={session?.userId ?? ""}/></div>}
+    {tab==="Sharing" && <div className="mt-6 space-y-6"><CaregiverPanel item={item} isOwner={isOwner} actor={actor} actorId={session?.userId ?? ""}/><DeleteCaseButton item={item} actor={actor} isOwner={isOwner}/></div>}
     {tab==="Feedback" && <div className="mt-6"><FeedbackPanel item={item} actor={actor}/></div>}
     {tab==="Timeline" && <div className="surface mt-6 p-6"><h2 className="font-semibold">Case timeline</h2><div className="mt-5 space-y-5">{[...item.events].sort((a,b)=>compareTimestampsDesc(a.timestamp,b.timestamp)).map((event)=><div key={event.id} className="border-l-2 border-[#a7d7c5] pl-4"><p className="text-sm font-medium">{event.title}</p><p className="mt-1 text-xs text-[#718079]">{event.actor} · {event.timestamp}</p></div>)}</div></div>}
   </div>;

@@ -571,6 +571,8 @@ export interface StoreSnapshot {
   stateRoutes: StateLegalRoute[];
   /** Retention schedule by category (§10.1). */
   retentionRules: RetentionRule[];
+  /** Banner shown to everyone (maintenance, delays, outage). */
+  serviceNotice?: { message: string; level: "info" | "warning" | "outage"; setBy: string; setAt: string };
 }
 
 export const DEFAULT_DEADLINE_RULES: DeadlineRule[] = [

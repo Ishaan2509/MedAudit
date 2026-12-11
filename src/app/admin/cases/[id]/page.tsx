@@ -18,6 +18,7 @@ import { ExtractionPanel } from "@/components/ExtractionPanel";
 import { ClaimPanel } from "@/components/CaseExtras";
 import { StaffReferencePanel } from "@/components/prd/StaffReferencePanel";
 import { StaffCaseSafety } from "@/components/prd/StaffCaseSafety";
+import { AssignCase } from "@/components/prd/AssignCase";
 import { findingClass } from "@/lib/labels";
 import { INSURED_CASE_TYPES, useSession as useStaffSession } from "@/lib/services";
 import { API_MODE, documentFileUrl, readEvidenceRemote } from "@/lib/remote";
@@ -71,7 +72,7 @@ export default function AnalystWorkbench() {
 
   return <div className="mx-auto max-w-[1600px]">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-xs text-[#718079]">{c.id} · {c.patient} · {c.hospital}</p><h1 className="mt-1 font-serif text-2xl font-semibold text-[#164d40]">Analyst workbench</h1><p className="mt-1 text-sm text-[#65756f]">Source-linked review · automation supports, but does not replace, human judgment.</p></div>
+      <div><p className="text-xs text-[#718079]">{c.id} · {c.patient} · {c.hospital}</p><h1 className="mt-1 font-serif text-2xl font-semibold text-[#164d40]">Analyst workbench</h1><p className="mt-1 text-sm text-[#65756f]">Source-linked review · automation supports, but does not replace, human judgment.</p><div className="mt-2 flex flex-wrap items-center gap-3"><AssignCase item={c}/>{c.legalHold?<span className="rounded-full bg-[#fff4d8] px-2 py-0.5 text-xs font-semibold text-[#80611f]">Legal hold</span>:null}{(c.safetyFlags??[]).some((f)=>f.status==="Open")?<span className="rounded-full bg-[#fbe9e5] px-2 py-0.5 text-xs font-semibold text-[#9c4a3b]">Urgent safety concern</span>:null}</div></div>
       <div className="flex flex-wrap gap-2">
         <select value={c.status} onChange={async (event)=>{const status=event.target.value as typeof c.status;showResult(await updateCaseStatus(c.id,status,statusNextAction[status]??"Continue review","Analyst updated the operational status."));}} className="rounded-xl border border-[#dce7e1] bg-white px-3 py-2 text-sm">
           <option value={c.status}>{c.status}</option>{manualTransitions(c.status).map((status)=><option key={status} value={status}>{status}</option>)}

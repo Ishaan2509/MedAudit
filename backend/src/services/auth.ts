@@ -30,7 +30,7 @@ export const maskEmail = (email: string | undefined) => {
   const [local, domain] = email.split("@");
   return `${local.slice(0, 2)}•••@${domain}`;
 };
-const publicUser = (u: UserRecord): AuthUser => ({ id: u.id, name: u.name, role: u.role });
+const publicUser = (u: UserRecord): AuthUser => ({ id: u.id, name: u.name, role: u.role, ...(u.role === "staff" ? { staffRole: u.staffRole ?? "admin" } : {}) });
 const keyOf = (u: UserRecord) => u.emailKey ?? emailKeyOf(u.email);
 const fingerprint = (hash: string | undefined) => createHash("sha256").update(hash ?? "").digest("hex").slice(0, 16);
 const BAD_LINK = "This link has expired or is not valid. Request a new one.";

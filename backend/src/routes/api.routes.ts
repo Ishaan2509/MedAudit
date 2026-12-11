@@ -16,6 +16,9 @@ import { hasCaseAccess, todayIST, validateUploadFile, type StoreSnapshot } from 
 import { renderReportHtml } from "../../../src/lib/report-export.ts";
 import { prdRouter } from "./prd.routes.js";
 import { bad, sendAuthError, setSessionCookie } from "./http.js";
+import { staffMay, staffSeesCase } from "../../../src/lib/staff-permissions.ts";
+import { scanUpload } from "../services/upload-scan.js";
+import { ACTION_META } from "../../../src/lib/actions-meta.ts";
 import { accountRouter } from "./account.routes.js";
 import { SYSTEM_USER, classifyByFileName, hasExpectedSignature, runExtraction, runSupportingRead } from "../services/document-jobs.js";
 import { INSURANCE_DOCUMENT_TYPES } from "../../../src/lib/engine/documents-ext.ts";
@@ -49,7 +52,7 @@ const safeNext = (value: unknown) => typeof value === "string" && /^\/(?!\/)[\w\
 function canSeeCase(snapshot: StoreSnapshot, caseId: string | undefined, user: AuthUser) {
   const item = caseId ? snapshot.cases.find((entry) => entry.id === caseId) : undefined;
   if (!item) return undefined;
-  return user.role === "staff" || hasCaseAccess(item, user.id) ? item : undefined;
+  return (user.role === "staff" ? staffSeesCase(user.staffRole, user.id, item.assignedStaffIds) : hasCaseAccess(item, user.id)) ? item : undefined;
 }
 
 export function apiRouter(getServices: () => Promise<Services>) {
@@ -228,8 +231,21 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const { runner } = services;
     const user = req.user!;
     const name = String(req.params.name);
+    // Staff sub-roles: what this role may do, and which cases it may touch (same 404 as a case that does not exist).
+    if (user.role === "staff") {
+      if (!staffMay(user.staffRole, name)) return void bad(res, 403, "FORBIDDEN", "Your staff role cannot do this. Ask an administrator.");
+      const meta = (ACTION_META as Record<string, { caseId?: (args: unknown[]) => string | undefined }>)[name];
+      const caseId = meta?.caseId?.(body.data.args);
+      if (caseId && !(await runner.read((state) => canSeeCase(state, caseId, user)))) return void bad(res, 404, "NOT_FOUND", "Case not found");
+    }
     const notificationsBefore = await runner.read((state) => state.notifications.length);
     const outcome = await runner.runAction(name, body.data.args, user);
+    // Case deletion: the engine removed the records; the stored files go too.
+    const deletedFiles = (outcome.body as { documentIds?: unknown }).documentIds;
+    if (outcome.body.ok && Array.isArray(deletedFiles)) {
+      for (const fileId of deletedFiles) await services.files.remove(String(fileId)).catch((error: unknown) => console.error(`[delete] ${String(error)}`));
+      delete (outcome.body as { documentIds?: unknown }).documentIds;
+    }
     // New in-app notifications are also delivered by email, per each person's preferences.
     if (outcome.body.ok && services.mailer && (await runner.read((state) => state.notifications.length)) > notificationsBefore) {
       await services.jobs.enqueue("dispatch-notifications", "all");
@@ -390,8 +406,14 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (problem) return void bad(res, 400, "VALIDATION", problem);
     const mimeType = /\.pdf$/i.test(doc.name) ? "application/pdf" : /\.png$/i.test(doc.name) ? "image/png" : "image/jpeg";
     if (!hasExpectedSignature(data, mimeType)) return void bad(res, 400, "VALIDATION", "The file contents do not match its type");
+    // Safety scan before anything is stored (NFR-01); rejected files are never kept.
+    const scan = await scanUpload(data, mimeType);
+    if (!scan.ok) {
+      await runner.runAction("recordAccessEvent", [{ caseId: doc.caseId, action: "Upload refused by safety scan", detail: `${doc.name}: ${scan.detail ?? "flagged"} (${scan.engine})`, actor: user.name }], user, { internal: true }).catch(() => undefined);
+      return void bad(res, scan.retry ? 503 : 422, scan.retry ? "SCAN_UNAVAILABLE" : "UNSAFE_FILE", scan.detail ?? "The file did not pass the safety scan");
+    }
     await files.put({ id, caseId: doc.caseId, name: doc.name, mimeType, sizeBytes: data.length, data, ownerId: doc.owner ?? user.id });
-    await runner.markDocumentStored(id);
+    await runner.markDocumentStored(id, { status: "clean", engine: scan.engine, at: new Date().toISOString() });
     const services = await getServices();
     await classifyByFileName(services, id);
     if (services.classifier) { await services.jobs.enqueue("classify-document", doc.caseId, id); await kickJobs(services, res); }

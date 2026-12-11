@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/Sidebar";
 import { Suspense } from "react";
 import { RequireRole } from "@/components/RequireRole";
+import { ServiceBanner } from "@/components/prd/ServiceBanner";
 
 export default function PatientLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -9,6 +10,7 @@ export default function PatientLayout({ children }: { children: React.ReactNode 
         <Sidebar />
       </Suspense>
       <main className="min-h-screen px-4 pb-10 pt-16 md:ml-64 md:px-8 md:pt-7" id="patient-main">
+        <div className="-mx-4 -mt-2 mb-4 md:-mx-8"><ServiceBanner/></div>
         {children}
       </main>
     </div></RequireRole>

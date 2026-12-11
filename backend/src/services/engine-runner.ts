@@ -49,14 +49,15 @@ export class EngineRunner {
   }
 
   /** Flag a document as having its bytes stored (the engine itself only records metadata). */
-  markDocumentStored(documentId: string): Promise<void> {
+  markDocumentStored(documentId: string, scan?: { status: "clean" | "rejected" | "not scanned"; engine: string; at: string; detail?: string }): Promise<void> {
     return this.exclusive(async () => {
       for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
         const { rev } = await this.loadInto();
         const next = structuredClone(getSnapshot());
         const doc = next.documents.find((item) => item.id === documentId);
-        if (!doc || doc.storageStatus === "stored externally") return;
+        if (!doc || (doc.storageStatus === "stored externally" && !scan)) return;
         doc.storageStatus = "stored externally";
+        if (scan) doc.scan = scan;
         if (await this.store.save(sealAuditLogs(next), rev)) return;
       }
       throw new Error("Could not record that the file was stored; please retry the upload");

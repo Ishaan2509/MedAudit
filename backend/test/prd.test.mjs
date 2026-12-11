@@ -229,3 +229,107 @@ test("staff authenticator app: setup, second step at sign-in, code reuse blocked
   assert.equal(ok2.status, 200, JSON.stringify(ok2.json));
   assert.ok(ok2.setCookie.includes("medaudit_session="));
 });
+
+async function staffWithRole(name, role) {
+  const email = `role-${role.replace(/\s/g, "")}-${++staffCount}@medaudit.example`;
+  await services.auth.createStaff({ name, email, password: "long-staff-password", staffRole: role });
+  return cookieOf(await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } }));
+}
+
+test("staff roles: analysts see assigned and unassigned cases only; case managers assign; compliance cannot review bills", async () => {
+  const admin = await staffLogin("Admin Person");
+  const analystA = await staffWithRole("Analyst A", "analyst");
+  const analystB = await staffWithRole("Analyst B", "analyst");
+  const manager = await staffWithRole("Case Manager", "case manager");
+  const compliance = await staffWithRole("Compliance Person", "compliance");
+  const patient = await signup("Role Patient");
+  const { caseId } = await newCase(patient);
+  const users = (await call("/admin/users", { cookie: admin })).json.data.users;
+  const idOf = (name) => users.find((u) => u.name === name).id;
+  assert.equal(users.find((u) => u.name === "Analyst A").staffRole, "analyst");
+  assert.equal((await act(analystA, "assignCase", { caseId, staff: [{ id: idOf("Analyst A"), name: "Analyst A" }] })).status, 403, "analysts do not assign");
+  await ok("assign", act(manager, "assignCase", { caseId, staff: [{ id: idOf("Analyst A"), name: "Analyst A" }] }));
+  const seenBy = async (cookie) => (await call("/state", { cookie })).json.data.snapshot.cases.some((c) => c.id === caseId);
+  assert.equal(await seenBy(analystA), true);
+  assert.equal(await seenBy(analystB), false, "assigned to someone else");
+  assert.equal(await seenBy(compliance), true);
+  assert.equal((await act(analystB, "intakeDecision", caseId, "Accepted", [], "")).status, 404);
+  assert.equal((await act(compliance, "intakeDecision", caseId, "Accepted", [], "")).status, 403);
+  assert.equal((await act(analystA, "setServiceNotice", { message: "x", level: "info" })).status, 403);
+  // Role changes are for administrators only.
+  assert.equal((await call(`/admin/users/${idOf("Analyst B")}/role`, { method: "PUT", cookie: analystA, body: { role: "admin" } })).status, 403);
+  assert.equal((await call(`/admin/users/${idOf("Analyst B")}/role`, { method: "PUT", cookie: admin, body: { role: "insurance specialist" } })).status, 200);
+});
+
+test("state legal routes need sources and a second person's approval before patients see them; service notice", async () => {
+  const editor = await staffWithRole("Compliance Editor", "compliance");
+  const approver = await staffWithRole("Compliance Approver", "compliance");
+  const admin = await staffLogin();
+  const patient = await signup("Route Patient");
+  const routeId = (await call("/state", { cookie: admin })).json.data.snapshot.stateRoutes.find((r) => r.state === "Haryana").id;
+  assert.equal((await act(approver, "updateStateRoute", { routeId, patch: { sources: ["http://not-https.example"] } })).json.data.result.ok, false, "official https sources only");
+  await ok("edit", act(editor, "updateStateRoute", { routeId, patch: { sources: ["https://clinicalestablishments.mohfw.gov.in/"], lastVerified: "2026-12-12", grievanceChannels: [{ name: "District registering authority", note: "Chief Medical Officer of the district" }] } }));
+  assert.equal((await act(editor, "approveStateRoute", { routeId, counselName: "Adv. X", note: "ok" })).json.data.result.ok, false, "editor cannot approve own edit");
+  await ok("approve", act(approver, "approveStateRoute", { routeId, counselName: "Adv. X", note: "Checked CEA adoption and the district authority" }));
+  const routes = (await call("/state", { cookie: patient })).json.data.snapshot.stateRoutes;
+  assert.deepEqual(routes.map((r) => r.state), ["Haryana"]);
+  await ok("notice", act(admin, "setServiceNotice", { message: "Reviews are slower this week", level: "warning" }));
+  assert.equal((await call("/state", { cookie: patient })).json.data.snapshot.serviceNotice.message, "Reviews are slower this week");
+});
+
+test("deletion: patient deletes a case and its files; legal hold blocks it; retention purges old closed cases; account deletion", async () => {
+  const patient = await signup("Delete Person");
+  const compliance = await staffWithRole("Hold Person", "compliance");
+  const { caseId, snapshot } = await newCase(patient);
+  const doc = snapshot.documents.find((d) => d.caseId === caseId);
+  assert.equal((await call(`/documents/${doc.id}/file`, { method: "PUT", cookie: patient, raw: Buffer.from("%PDF-1.4 delete me") })).status, 200);
+  assert.ok(await services.files.has(doc.id));
+  await ok("hold", act(compliance, "setLegalHold", { caseId, hold: true, reason: "Consumer complaint pending" }));
+  assert.equal((await act(patient, "requestCaseDeletion", { caseId, confirm: true })).json.data.result.ok, false);
+  assert.equal((await call("/auth/me", { method: "DELETE", cookie: patient, body: { confirm: "DELETE" } })).status, 409);
+  await ok("release", act(compliance, "setLegalHold", { caseId, hold: false, reason: "" }));
+  await ok("delete", act(patient, "requestCaseDeletion", { caseId, confirm: true }));
+  assert.equal(await services.files.has(doc.id), false, "the stored file is gone");
+  const staffView = (await call("/state", { cookie: compliance })).json.data.snapshot;
+  const tomb = staffView.cases.find((c) => c.id === caseId);
+  assert.equal(tomb.patient, "Deleted");
+  assert.ok(!staffView.documents.some((d) => d.caseId === caseId));
+
+  // Retention: a closed case older than the schedule is purged by the daily job.
+  const { caseId: oldCase } = await newCase(patient);
+  await services.runner.runAction("recordAccessEvent", [{ action: "noop", detail: "", actor: "test" }], { id: "t", name: "t", role: "staff" }, { internal: true });
+  const { mutateStore } = await import("../../src/lib/engine/store-core.ts");
+  void mutateStore;
+  await services.state.load().then(async (loaded) => {
+    const c = loaded.snapshot.cases.find((x) => x.id === oldCase);
+    c.status = "Resolved"; c.closedAt = "2020-01-01";
+    await services.state.save(loaded.snapshot, loaded.rev);
+  });
+  await call("/cron/daily", { headers: { authorization: "Bearer cron-secret-for-tests" } });
+  assert.equal((await call("/state", { cookie: compliance })).json.data.snapshot.cases.find((c) => c.id === oldCase).patient, "Deleted");
+
+  // Account deletion removes the account; the session stops working.
+  const { caseId: lastCase } = await newCase(patient);
+  const gone = await call("/auth/me", { method: "DELETE", cookie: patient, body: { confirm: "DELETE" } });
+  assert.equal(gone.status, 200, JSON.stringify(gone.json));
+  assert.equal((await call("/auth/me", { cookie: patient })).status, 401);
+  assert.equal((await call("/state", { cookie: compliance })).json.data.snapshot.cases.find((c) => c.id === lastCase).patient, "Deleted");
+});
+
+test("upload safety scan refuses scripted or encrypted PDFs and images with hidden files", async () => {
+  const { structuralScan } = await import("../src/services/upload-scan.ts");
+  assert.equal(structuralScan(Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >>"), "application/pdf").ok, true);
+  assert.equal(structuralScan(Buffer.from("%PDF-1.4\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>"), "application/pdf").ok, false);
+  assert.equal(structuralScan(Buffer.from("%PDF-1.4\n<< /S /J#61vaScript >>"), "application/pdf").ok, false, "hex-escaped names are decoded");
+  assert.equal(structuralScan(Buffer.from("%PDF-1.4\n<< /Encrypt 5 0 R >>"), "application/pdf").ok, false);
+  assert.equal(structuralScan(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40), Buffer.from("PK\x03\x04zip")]), "image/jpeg").ok, false);
+  const patient = await signup("Scan Person");
+  const { caseId, snapshot } = await newCase(patient);
+  const doc = snapshot.documents.find((d) => d.caseId === caseId);
+  const refused = await call(`/documents/${doc.id}/file`, { method: "PUT", cookie: patient, raw: Buffer.from("%PDF-1.4\n<< /Launch /F (cmd.exe) >>") });
+  assert.equal(refused.status, 422);
+  assert.equal(await services.files.has(doc.id), false);
+  assert.equal((await call(`/documents/${doc.id}/file`, { method: "PUT", cookie: patient, raw: Buffer.from("%PDF-1.4 clean bill") })).status, 200);
+  const stored = (await call("/state", { cookie: patient })).json.data.snapshot.documents.find((d) => d.id === doc.id);
+  assert.equal(stored.scan.status, "clean");
+});

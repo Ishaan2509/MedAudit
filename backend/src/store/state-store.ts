@@ -19,6 +19,8 @@ export interface FileStore {
   put(file: StoredFile): Promise<void>;
   get(id: string): Promise<StoredFile | undefined>;
   has(id: string): Promise<boolean>;
+  /** Permanently deletes a stored file (case deletion and retention purges). */
+  remove(id: string): Promise<void>;
 }
 
 export class MemoryStateStore implements StateStore {
@@ -35,6 +37,7 @@ export class MemoryStateStore implements StateStore {
 export class MemoryFileStore implements FileStore {
   private files = new Map<string, StoredFile>();
   async put(file: StoredFile) { this.files.set(file.id, file); }
+  async remove(id: string) { this.files.delete(id); }
   async get(id: string) { return this.files.get(id); }
   async has(id: string) { return this.files.has(id); }
 }
@@ -63,6 +66,7 @@ export class EncryptedFileStore implements FileStore {
   has(id: string) { return this.inner.has(id); }
   /** Raw stored bytes (tests use this to prove nothing readable is at rest). */
   raw(id: string) { return this.inner.get(id); }
+  remove(id: string) { return this.inner.remove(id); }
 }
 
 const stateSchema = new mongoose.Schema({ _id: String, rev: { type: Number, required: true }, data: { type: mongoose.Schema.Types.Mixed, required: true } }, { minimize: false, versionKey: false });
@@ -92,6 +96,7 @@ export class MongoStateStore implements StateStore {
 }
 
 export class MongoFileStore implements FileStore {
+  async remove(id: string) { await FileModel.deleteOne({ _id: id }); }
   async put(file: StoredFile) {
     await FileModel.updateOne({ _id: file.id }, { $set: { caseId: file.caseId, ownerId: file.ownerId, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, data: file.data, encrypted: !!file.encrypted } }, { upsert: true });
   }

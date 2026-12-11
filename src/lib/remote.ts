@@ -11,11 +11,11 @@ const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/,
 /** Largest file the server accepts. Uploads pass through a Vercel function, whose request body limit is 4.5 MB. */
 export const MAX_UPLOAD_MB = API_MODE ? 4 : 20;
 
-interface ApiUser { id: string; name: string; role: "patient" | "staff" }
+interface ApiUser { id: string; name: string; role: "patient" | "staff"; staffRole?: import("./engine/prd-types.ts").StaffRole }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
 export interface RemoteReply<T> { status: number; data?: T; message?: string; code?: string }
 
-const toSession = (user: ApiUser): Session => ({ role: user.role, name: user.name, userId: user.id });
+const toSession = (user: ApiUser): Session => ({ role: user.role, name: user.name, userId: user.id, ...(user.staffRole ? { staffRole: user.staffRole } : {}) });
 
 /** Bumped on every sign-in, so a "not signed in" answer to a request sent before it cannot sign the person out again. */
 let authEpoch = 0;
@@ -148,7 +148,9 @@ export async function readEvidenceRemote(caseId: string): Promise<ActionResult> 
 
 export function evidencePackUrl(caseId: string) { return `${BASE}/cases/${encodeURIComponent(caseId)}/evidence-pack`; }
 
-export interface AccountSummary { id: string; name: string; role: "patient" | "staff"; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number }
+export interface AccountSummary { id: string; name: string; role: "patient" | "staff"; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number; staffRole?: string; mfa?: boolean }
+export async function setStaffRole(userId: string, role: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/role`, { method: "PUT", body: JSON.stringify({ role }) }); return { ok: r.status === 200, message: r.status === 200 ? "Role updated" : r.message ?? "Could not change the role" }; }
+export async function resetStaffMfa(userId: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/mfa-reset`, { method: "POST", body: "{}" }); return { ok: r.status === 200, message: r.status === 200 ? "Authenticator reset; they set it up again at next sign-in" : r.message ?? "Could not reset" }; }
 export async function listAccounts(): Promise<AccountSummary[] | undefined> {
   const reply = await request<{ users: AccountSummary[] }>("/admin/users", { cache: "no-store" });
   return reply.data?.users;
@@ -244,5 +246,11 @@ export async function verifyMfaCode(code: string, mfaToken?: string): Promise<{ 
   setSession(toSession(reply.data.user));
   await Promise.all([refreshRemoteState(), refreshMe()]);
   return { ok: true, message: "Signed in" };
+}
+export async function deleteAccount(): Promise<{ ok: boolean; message: string }> {
+  const reply = await request<{ deletedCases: number }>("/auth/me", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+  if (reply.status !== 200) return { ok: false, message: reply.message ?? "Could not delete the account" };
+  authEpoch++; setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT));
+  return { ok: true, message: `Account deleted with ${reply.data?.deletedCases ?? 0} case(s)` };
 }
 export async function getMfaStatus() { return (await request<{ needed: boolean; enrolled: boolean; required: boolean }>("/auth/mfa/status")).data; }

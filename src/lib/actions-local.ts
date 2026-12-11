@@ -10,6 +10,8 @@ import * as R from "./engine/reference-admin.ts";
 import * as D from "./engine/documents-ext.ts";
 import * as A from "./engine/assistance.ts";
 import * as M from "./engine/reminders.ts";
+import * as O from "./engine/operations.ts";
+import * as T from "./engine/retention.ts";
 
 export const localActions = {
   // patient + intake workflow
@@ -95,6 +97,19 @@ export const localActions = {
   raiseSafetyFlag: A.raiseSafetyFlag,
   handleSafetyFlag: A.handleSafetyFlag,
   recordReminders: M.recordReminders,
+  // operations governance (PRD §5.2, §2.2, §10.4)
+  assignCase: O.assignCase,
+  updateStateRoute: O.updateStateRoute,
+  approveStateRoute: O.approveStateRoute,
+  disableStateRoute: O.disableStateRoute,
+  verifySchemeRule: O.verifySchemeRule,
+  setServiceNotice: O.setServiceNotice,
+  // deletion and retention
+  requestCaseDeletion: T.requestCaseDeletion,
+  purgeCaseNow: T.purgeCaseNow,
+  setLegalHold: T.setLegalHold,
+  updateRetentionRule: T.updateRetentionRule,
+  runRetention: T.runRetention,
 } as const;
 
 export type LocalActions = typeof localActions;

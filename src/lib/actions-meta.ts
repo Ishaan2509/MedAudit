@@ -3,7 +3,7 @@
 import type { ActionName } from "./actions-local.ts";
 
 export type Role = "patient" | "staff";
-export interface AuthUser { id: string; name: string; role: Role }
+export interface AuthUser { id: string; name: string; role: Role; /** Staff sub-role; absent = admin (accounts made before roles). */ staffRole?: import("./engine/prd-types.ts").StaffRole }
 
 type Args = unknown[];
 const obj = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? value as Record<string, unknown> : {});
@@ -123,4 +123,15 @@ export const ACTION_META: Record<ActionName, ActionMeta> = {
   raiseSafetyFlag: { roles: PATIENT, caseId: inputCase, inject: withInput("actor") },
   handleSafetyFlag: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
   recordReminders: { roles: STAFF, internal: true },
+  assignCase: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  updateStateRoute: { roles: STAFF, inject: withInput("actor") },
+  approveStateRoute: { roles: STAFF, inject: withInput("actor") },
+  disableStateRoute: { roles: STAFF, inject: withInput("actor") },
+  verifySchemeRule: { roles: STAFF, inject: withInput("actor") },
+  setServiceNotice: { roles: STAFF, inject: withInput("actor") },
+  requestCaseDeletion: { roles: PATIENT, caseId: inputCase, ownerOnly: true, inject: withInput("actor") },
+  purgeCaseNow: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  setLegalHold: { roles: STAFF, caseId: inputCase, inject: withInput("actor") },
+  updateRetentionRule: { roles: STAFF, inject: withInput("actor") },
+  runRetention: { roles: STAFF, internal: true },
 };
