@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "backend/**",
+    "api/_bundle.cjs",
+    "video/**",
   ]),
 ]);
 
