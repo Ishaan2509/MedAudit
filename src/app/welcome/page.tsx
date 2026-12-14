@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { API_MODE, refreshMe, savePreferences, setInitialPassword, useOnboarding } from "@/lib/remote";
 import { setLanguage, useLanguage, type Language } from "@/lib/i18n-store";
-import { useSession } from "@/lib/session";
+import { homeFor, useSession } from "@/lib/session";
 
 /** First sign-in: choose a language, and (for Google sign-ups) create a password so email sign-in works too. */
 export default function WelcomePage() { return <Suspense fallback={null}><Welcome /></Suspense>; }
@@ -23,7 +23,7 @@ function Welcome() {
   const rawNext = params.get("next");
   const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/admin") ? rawNext : "/dashboard";
   useEffect(() => { if (API_MODE) void refreshMe(); }, []);
-  useEffect(() => { if (!session) router.replace("/login"); else if (session.role === "staff") router.replace("/admin/dashboard"); }, [session, router]);
+  useEffect(() => { if (!session) router.replace("/login"); else if (session.role !== "patient") router.replace(homeFor(session.role)); }, [session, router]);
   // Already finished (or nothing to do): go on to the app.
   useEffect(() => { if (onboarding && !onboarding.language && !onboarding.password) router.replace(next); }, [onboarding, next, router]);
   if (!session || !onboarding) return <p className="p-8 text-sm text-[#6b7f76]" role="status">Loading…</p>;

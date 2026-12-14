@@ -5,7 +5,11 @@ import { useSyncExternalStore } from "react";
  * who is acting, instead of hard-coded names. It is NOT security: real authentication (passwords, Google sign-in,
  * server-side authorization) belongs to the backend and must replace this before any real use.
  */
-export type Session = { role: "patient" | "staff"; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
+/** "admin" manages the public blog only. */
+export type Role = "patient" | "staff" | "admin";
+/** Each role has one home area. */
+export const homeFor = (role: Role | undefined) => (role === "admin" ? "/admin/blog" : role === "staff" ? "/admin/dashboard" : "/dashboard");
+export type Session = { role: Role; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
 
 const KEY = "medaudit-session-v1";
 const listeners = new Set<() => void>();
@@ -24,7 +28,7 @@ export function getSession(): Session | null {
   lastRaw = raw;
   try {
     const parsed = raw ? JSON.parse(raw) : null;
-    lastParsed = parsed && (parsed.role === "patient" || parsed.role === "staff") && typeof parsed.name === "string" ? parsed : null;
+    lastParsed = parsed && ["patient", "staff", "admin"].includes(parsed.role) && typeof parsed.name === "string" ? parsed : null;
   } catch { lastParsed = null; }
   return lastParsed;
 }

@@ -184,8 +184,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
       const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
       if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
-      const home = session.user.role === "staff" ? "/admin/dashboard" : "/dashboard";
-      const next = saved.next && (session.user.role === "staff") === saved.next.startsWith("/admin") ? saved.next : home;
+      const home = session.user.role === "staff" ? "/admin/dashboard" : session.user.role === "admin" ? "/admin/blog" : "/dashboard";
+      const next = saved.next && (session.user.role === "patient") !== saved.next.startsWith("/admin") ? saved.next : home;
       // New Google accounts still need a language and a password; the welcome page collects both and then continues to `next`.
       const welcome = session.onboarding.language || session.onboarding.password;
       res.redirect(302, `${appBase(req)}${welcome ? `/welcome?next=${encodeURIComponent(next)}` : next}`);

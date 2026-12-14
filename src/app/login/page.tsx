@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { DEMO_PATIENT, DEMO_REVIEWER, DEMO_STAFF, getSession, setSession } from "@/lib/session";
+import { DEMO_PATIENT, DEMO_REVIEWER, DEMO_STAFF, getSession, homeFor, setSession } from "@/lib/session";
 import Link from "next/link";
 import { InstallApp } from "@/components/pwa/InstallApp";
 import { API_MODE, getAuthOptions, googleSignInUrl, register, resendVerification, signIn, type AuthOptions } from "@/lib/remote";
@@ -60,8 +60,8 @@ function LoginForm() {
   }, [searchParams]);
   const landAfterSignIn = () => {
     const role = getSession()?.role ?? "patient";
-    const safe = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") && (role === "staff") === nextPath.startsWith("/admin");
-    router.push(safe ? nextPath : role === "staff" ? "/admin/dashboard" : "/dashboard");
+    const safe = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") && (role !== "patient") === nextPath.startsWith("/admin");
+    router.push(safe ? nextPath : homeFor(role));
   };
   const validEmail = () => {
     if (!EMAIL.test(email.trim())) { toast.error("Enter a valid email address"); return false; }
@@ -140,7 +140,7 @@ function LoginForm() {
           </div>
           {showDemoLogins ? <div className="mt-5 grid grid-cols-2 gap-3">
             <button onClick={() => API_MODE ? void apiDemo("ananya.demo@example.com") : go("patient")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Patient demo</button>
-            <button onClick={() => API_MODE ? void apiDemo("mehra.demo@example.com") : go("staff")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Internal demo</button><button onClick={() => API_MODE ? void apiDemo("iyer.demo@example.com") : go("staff", true)} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]" title="A second internal user, needed to approve rules drafted by the first (maker-checker)">Internal demo (2nd reviewer)</button>
+            <button onClick={() => API_MODE ? void apiDemo("mehra.demo@example.com") : go("staff")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Internal demo</button><button onClick={() => API_MODE ? void apiDemo("iyer.demo@example.com") : go("staff", true)} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]" title="A second internal user, needed to approve rules drafted by the first (maker-checker)">Internal demo (2nd reviewer)</button>{API_MODE ? <button onClick={() => void apiDemo("admin.demo@example.com")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Blog admin demo</button> : null}
           </div> : null}
           {!API_MODE ? <div className="mt-8 flex items-center gap-2 rounded-xl bg-[#f0f8f4] p-4 text-xs leading-5 text-[#65756f]"><ShieldCheck size={18} className="shrink-0 text-[#1e7a5f]" />Demo account: use any valid email address and password.</div> : null}
           <div className="mt-6 flex justify-center text-center"><InstallApp /></div>

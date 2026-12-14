@@ -16,10 +16,13 @@ import { RazorpayClient, type PaymentProvider } from "./services/razorpay.js";
 import { MemoryDeliveryLog, MongoDeliveryLog, dispatchNotifications, type DeliveryLog } from "./services/notifier.js";
 import { DEMO_REFERENCE_DATASETS, DEMO_REFERENCE_ENTRIES } from "../../src/lib/engine/reference-demo.ts";
 
+import { MemoryBlogStore, MongoBlogStore } from "./store/blog-store.js";
+import { BlogService } from "./services/blog.js";
+
 /** Actions that read reference entries through the engine's synchronous lookup. */
 const REFERENCE_ACTIONS = new Set(["runCaseAudit", "setLineReferenceMatch"]);
 
-export interface Services { payments?: PaymentProvider; expertReviewFee: number; deliveries: DeliveryLog; jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
+export interface Services { blog: BlogService; payments?: PaymentProvider; expertReviewFee: number; deliveries: DeliveryLog; jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
@@ -27,6 +30,7 @@ export interface BuildOptions {
   google?: GoogleClient | null; mailer?: Mailer | null; extractor?: BillExtractor | null; reader?: SupportingReader | null; translator?: Translator | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
   classifier?: DocumentClassifier | null; policyReader?: PolicyReader | null; jobsMode?: "inline" | "deferred";
   payments?: PaymentProvider | null; expertReviewFee?: number;
+  adminEmails?: string;
 }
 
 export function buildServices(options: BuildOptions = {}): Services {
@@ -52,7 +56,8 @@ export function buildServices(options: BuildOptions = {}): Services {
   const deliveries = kind === "memory" ? new MemoryDeliveryLog() : new MongoDeliveryLog();
   const payments = options.payments === undefined ? (env.razorpay ? new RazorpayClient(env.razorpay.keyId, env.razorpay.keySecret, env.razorpay.webhookSecret) : undefined) : options.payments ?? undefined;
   const expertReviewFee = payments ? (options.expertReviewFee ?? env.razorpay?.feeInr ?? 0) : 0;
-  const services: Services = { payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
+  const blog = new BlogService(kind === "memory" ? new MemoryBlogStore() : new MongoBlogStore());
+  const services: Services = { blog, payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer, adminEmails: options.adminEmails ?? env.ADMIN_EMAILS }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
   registerJobHandlers(services);
   jobs.register("dispatch-notifications", () => dispatchNotifications(services));
   return services;

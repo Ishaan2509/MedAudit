@@ -4,6 +4,7 @@
 import { EMPTY_SNAPSHOT, configureEngine, getSnapshot, setSnapshot, type ActionResult, type StoreSnapshot } from "./engine/store-core.ts";
 import { useSyncExternalStore } from "react";
 import { setSession, type Session } from "./session.ts";
+import type { BlogPost, BlogSummary } from "./blog.ts";
 import { setLanguage, type Language } from "./i18n-store.ts";
 
 export const API_MODE = process.env.NEXT_PUBLIC_DATA_ADAPTER === "api";
@@ -11,7 +12,7 @@ const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/,
 /** Largest file the server accepts. Uploads pass through a Vercel function, whose request body limit is 4.5 MB. */
 export const MAX_UPLOAD_MB = API_MODE ? 4 : 20;
 
-interface ApiUser { id: string; name: string; role: "patient" | "staff"; staffRole?: import("./engine/prd-types.ts").StaffRole }
+interface ApiUser { id: string; name: string; role: Session["role"]; staffRole?: import("./engine/prd-types.ts").StaffRole }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
 export interface RemoteReply<T> { status: number; data?: T; message?: string; code?: string }
 
@@ -148,7 +149,7 @@ export async function readEvidenceRemote(caseId: string): Promise<ActionResult> 
 
 export function evidencePackUrl(caseId: string) { return `${BASE}/cases/${encodeURIComponent(caseId)}/evidence-pack`; }
 
-export interface AccountSummary { id: string; name: string; role: "patient" | "staff"; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number; staffRole?: string; mfa?: boolean }
+export interface AccountSummary { id: string; name: string; role: Session["role"]; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number; staffRole?: string; mfa?: boolean }
 export async function setStaffRole(userId: string, role: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/role`, { method: "PUT", body: JSON.stringify({ role }) }); return { ok: r.status === 200, message: r.status === 200 ? "Role updated" : r.message ?? "Could not change the role" }; }
 export async function resetStaffMfa(userId: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/mfa-reset`, { method: "POST", body: "{}" }); return { ok: r.status === 200, message: r.status === 200 ? "Authenticator reset; they set it up again at next sign-in" : r.message ?? "Could not reset" }; }
 export async function listAccounts(): Promise<AccountSummary[] | undefined> {
@@ -254,3 +255,11 @@ export async function deleteAccount(): Promise<{ ok: boolean; message: string }>
   return { ok: true, message: `Account deleted with ${reply.data?.deletedCases ?? 0} case(s)` };
 }
 export async function getMfaStatus() { return (await request<{ needed: boolean; enrolled: boolean; required: boolean }>("/auth/mfa/status")).data; }
+
+// ── blog administration (role "admin") ──
+export const listBlogPosts = () => request<{ posts: BlogSummary[] }>("/blog/admin/posts", { cache: "no-store" });
+export const getBlogPost = (id: string) => request<{ post: BlogPost }>(`/blog/admin/posts/${encodeURIComponent(id)}`, { cache: "no-store" });
+export type BlogDraft = Pick<BlogPost, "title" | "category" | "excerpt" | "image" | "imageAlt" | "content"> & { action: "draft" | "publish" | "schedule"; publishAt?: string };
+export const saveBlogPost = (draft: BlogDraft, id?: string) => request<{ post: BlogPost }>(id ? `/blog/admin/posts/${encodeURIComponent(id)}` : "/blog/admin/posts", { method: id ? "PUT" : "POST", body: JSON.stringify(draft) });
+export const deleteBlogPost = (id: string) => request<{ ok: boolean }>(`/blog/admin/posts/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const uploadBlogImage = (file: File) => request<{ url: string }>("/blog/admin/images", { method: "PUT", body: file, headers: { "Content-Type": file.type } });

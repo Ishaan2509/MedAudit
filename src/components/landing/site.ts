@@ -12,6 +12,7 @@ export const NAV_LINKS = [
   { href: "/#features", label: "Features" },
   { href: "/#for-patients", label: "For Patients" },
   { href: "/#faqs", label: "FAQs" },
+  { href: "/blog", label: "Blog" },
 ] as const;
 
 /** Where people send privacy requests. Set NEXT_PUBLIC_PRIVACY_EMAIL (a real, monitored address) before launch; nothing is invented here. */

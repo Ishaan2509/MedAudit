@@ -36,6 +36,8 @@ const envSchema = z.object({
   CRON_SECRET: z.string().optional(),
   /** "true" makes every staff account set up an authenticator app before it can use the workbench. */
   STAFF_MFA_REQUIRED: z.enum(["true", "false"]).default("false"),
+  /** Comma-separated emails that sign in as blog administrators (role "admin"). */
+  ADMIN_EMAILS: z.string().optional(),
   /** Razorpay (test or live keys) for the expert-review fee. Without keys expert review is free. */
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),

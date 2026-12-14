@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { apiRouter } from "./routes/api.routes.js";
+import { blogRouter } from "./routes/blog.routes.js";
 import { authenticate } from "./middleware/auth.js";
 import { getServices } from "./container.js";
 
@@ -40,15 +41,26 @@ const smallJson = express.json({ limit: "1mb", strict: true });
 const largeJson = express.json({ limit: "4mb", strict: true });
 // The payment webhook is verified against its exact bytes, so it is read raw.
 const webhookRaw = express.raw({ type: "*/*", limit: "256kb" });
-app.use((req, res, next) => (req.path === "/api/v1/payments/webhook" ? webhookRaw : req.path.startsWith("/api/v1/reference/") ? largeJson : smallJson)(req, res, next));
+app.use((req, res, next) => {
+  // Blog images arrive as raw bytes and are parsed by their own route.
+  if (req.path === "/api/v1/blog/admin/images") return next();
+  return (req.path === "/api/v1/payments/webhook" ? webhookRaw : req.path.startsWith("/api/v1/reference/") || req.path.startsWith("/api/v1/blog/") ? largeJson : smallJson)(req, res, next);
+});
 
 app.get("/", (_req, res) => {
   res.status(200).json({ data: { service: "medaudit-api", apiVersion: "v1" } });
 });
 app.use("/api/v1/health", healthRouter);
+app.use("/api/v1/blog", authenticate(getServices), blogRouter(getServices));
 app.use("/api/v1", authenticate(getServices), apiRouter(getServices));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+// Read by the public blog pages, which render on the server in the same process (src/lib/server/api-bundle.ts).
+export const publicBlog = {
+  list: async () => (await getServices()).blog.listPublished(),
+  get: async (slug: string) => (await getServices()).blog.getPublished(slug),
+};
 
 export default app;
