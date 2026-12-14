@@ -72,7 +72,7 @@ export function JourneyScroller({ steps }: { steps: JourneyStep[] }) {
           <li
             key={step.title}
             data-step
-            className={`relative grid grid-cols-[48px_1fr] gap-5 pb-14 last:pb-0 lg:min-h-[62vh] lg:items-center lg:pb-0 ${i === active ? "" : "lg:[&_.step-copy]:opacity-60"}`}
+            className={`relative grid grid-cols-[48px_1fr] gap-5 pb-14 last:pb-0 lg:min-h-[62vh] lg:items-center lg:pb-0 ${i === active ? "" : "lg:[&_h3]:text-ink-muted"}`}
           >
             <span
               className={`relative z-10 grid h-12 w-12 place-items-center self-start rounded-full ring-8 ring-white transition-colors duration-500 lg:self-center ${i <= active ? "bg-forest text-white" : "bg-sage-soft text-forest"}`}
@@ -80,9 +80,9 @@ export function JourneyScroller({ steps }: { steps: JourneyStep[] }) {
             >
               {step.icon}
             </span>
-            <div className="step-copy transition-opacity duration-500">
+            <div>
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal">Step {i + 1}</p>
-              <h3 className="mt-1.5 text-xl font-bold text-ink">{step.title}</h3>
+              <h3 className="mt-1.5 text-xl font-bold text-ink transition-colors duration-500">{step.title}</h3>
               <div className="mt-2 text-[15px] leading-7 text-ink-muted">{step.body}</div>
               <div className="mt-6 lg:hidden">
                 <SceneFrame>
