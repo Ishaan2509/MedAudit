@@ -1,6 +1,6 @@
 "use client";
-// "Install app" button. Browsers with an install prompt use it; iPhone, iPad and Mac Safari have none, so the
-// button shows the steps instead. Hidden once installed, and where installing is not possible.
+// "Install app" button. Browsers with an install prompt use it; others (iPhone, iPad, Mac Safari, and phones
+// whose browser has not offered a prompt) are shown the steps instead. Hidden once the app is installed.
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { promptInstall, useInstallState, type InstallState } from "@/lib/pwa";
@@ -11,10 +11,10 @@ export const INSTALL_STEPS: Partial<Record<InstallState, string>> = {
   manual: "Open your browser’s menu and choose “Install app” or “Add to Home screen”. If neither is there, try Chrome or Edge.",
 };
 
-export function InstallApp({ className = "", showManual = false }: { className?: string; showManual?: boolean }) {
+export function InstallApp({ className = "" }: { className?: string }) {
   const state = useInstallState();
   const [open, setOpen] = useState(false);
-  if (state === "unknown" || state === "installed" || (state === "manual" && !showManual)) return null;
+  if (state === "unknown" || state === "installed") return null;
   return (
     <div>
       <button type="button" aria-expanded={state === "prompt" ? undefined : open}

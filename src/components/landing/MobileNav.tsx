@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { NAV_LINKS, ROUTES } from "./site";
+import { InstallApp } from "@/components/pwa/InstallApp";
 
 /** Mobile menu: a disclosure button that opens a panel below the header. Escape closes it and returns focus. */
 export function MobileNav() {
@@ -62,6 +63,7 @@ export function MobileNav() {
             Get Started
           </Link>
         </div>
+        <div className="mt-3 text-center"><InstallApp className="h-12 w-full justify-center !rounded-full !text-sm" /></div>
       </div>
     </div>
   );

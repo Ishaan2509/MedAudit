@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { DEMO_PATIENT, DEMO_REVIEWER, DEMO_STAFF, getSession, setSession } from "@/lib/session";
 import Link from "next/link";
+import { InstallApp } from "@/components/pwa/InstallApp";
 import { API_MODE, getAuthOptions, googleSignInUrl, register, resendVerification, signIn, type AuthOptions } from "@/lib/remote";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -142,6 +143,7 @@ function LoginForm() {
             <button onClick={() => API_MODE ? void apiDemo("mehra.demo@example.com") : go("staff")} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]">Internal demo</button><button onClick={() => API_MODE ? void apiDemo("iyer.demo@example.com") : go("staff", true)} className="h-11 rounded-xl border border-[#dce7e1] text-sm font-semibold text-[#164d40]" title="A second internal user, needed to approve rules drafted by the first (maker-checker)">Internal demo (2nd reviewer)</button>
           </div> : null}
           {!API_MODE ? <div className="mt-8 flex items-center gap-2 rounded-xl bg-[#f0f8f4] p-4 text-xs leading-5 text-[#65756f]"><ShieldCheck size={18} className="shrink-0 text-[#1e7a5f]" />Demo account: use any valid email address and password.</div> : null}
+          <div className="mt-6 flex justify-center text-center"><InstallApp /></div>
         </div>
       </section>
     </main>
