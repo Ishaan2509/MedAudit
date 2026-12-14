@@ -30,6 +30,7 @@ export const maskEmail = (email: string | undefined) => {
   const [local, domain] = email.split("@");
   return `${local.slice(0, 2)}•••@${domain}`;
 };
+const publicUser = (u: UserRecord): AuthUser => ({ id: u.id, name: u.name, role: u.role, ...(u.role === "staff" ? { staffRole: u.staffRole ?? "admin" } : {}) });
 const keyOf = (u: UserRecord) => u.emailKey ?? emailKeyOf(u.email);
 const fingerprint = (hash: string | undefined) => createHash("sha256").update(hash ?? "").digest("hex").slice(0, 16);
 const BAD_LINK = "This link has expired or is not valid. Request a new one.";
@@ -37,22 +38,7 @@ const BAD_LINK = "This link has expired or is not valid. Request a new one.";
 export interface Onboarding { language: boolean; password: boolean }
 
 export class AuthService {
-  private readonly adminKeys: Set<string>;
-  constructor(private readonly users: UserStore, private readonly secret: string, private readonly options: { emailEnabled?: boolean; adminEmails?: string } = {}) {
-    this.adminKeys = new Set((options.adminEmails ?? "").split(",").map((email) => email.trim()).filter(Boolean).map(emailKeyOf));
-  }
-  /**
-   * The role this account acts in. An address listed in ADMIN_EMAILS is a blog admin while it stays listed, but only
-   * once the mailbox is proven (our verification link or Google), so nobody can claim it by registering first.
-   */
-  private roleOf(user: UserRecord): Role {
-    const listed = this.adminKeys.has(keyOf(user)) && user.emailVerified !== false && (this.emailEnabled || !!user.googleSub);
-    return listed ? "admin" : user.role;
-  }
-  private publicUser(u: UserRecord): AuthUser {
-    const role = this.roleOf(u);
-    return { id: u.id, name: u.name, role, ...(role === "staff" ? { staffRole: u.staffRole ?? "admin" } : {}) };
-  }
+  constructor(private readonly users: UserStore, private readonly secret: string, private readonly options: { emailEnabled?: boolean } = {}) {}
   get emailEnabled() { return !!this.options.emailEnabled; }
 
   /**
@@ -87,7 +73,7 @@ export class AuthService {
     }
     if (user.emailVerified === false) throw new AuthError(403, "Confirm your email address first. We emailed you a link; check your inbox and spam folder.", "EMAIL_NOT_VERIFIED");
     if (user.failedAttempts || user.lockedUntil) await this.users.update(user.id, { failedAttempts: 0, lockedUntil: undefined });
-    return { user: this.publicUser(user), token: this.sign(user) };
+    return { user: publicUser(user), token: this.sign(user) };
   }
 
   // ── email links: stateless signed tokens, one purpose each ──
@@ -119,7 +105,7 @@ export class AuthService {
     const user = claims?.u ? await this.users.findById(claims.u) : undefined;
     if (!claims || !user || claims.k !== keyOf(user)) throw new AuthError(400, BAD_LINK, "BAD_LINK");
     if (user.emailVerified === false) await this.users.update(user.id, { emailVerified: true });
-    return this.publicUser(user);
+    return publicUser(user);
   }
 
   /** A password-reset link for the account with this email, if any (callers answer identically either way). */
@@ -135,7 +121,7 @@ export class AuthService {
     const claims = this.readPurpose(token, "reset");
     const user = claims?.u ? await this.users.findById(claims.u) : undefined;
     if (!claims || !user || claims.f !== fingerprint(user.passwordHash)) throw new AuthError(400, BAD_LINK, "BAD_LINK");
-    this.checkNewPassword(password, this.roleOf(user));
+    this.checkNewPassword(password, user.role);
     await this.users.update(user.id, { passwordHash: await bcrypt.hash(password, 10), emailVerified: true, failedAttempts: 0, lockedUntil: undefined });
   }
   private checkNewPassword(password: string, role: Role) {
@@ -148,7 +134,7 @@ export class AuthService {
     const user = await this.users.findById(userId);
     if (!user) throw new AuthError(404, "Account not found");
     if (user.passwordHash) throw new AuthError(409, "This account already has a password. Use “Forgot password” to change it.");
-    this.checkNewPassword(password, this.roleOf(user));
+    this.checkNewPassword(password, user.role);
     await this.users.update(user.id, { passwordHash: await bcrypt.hash(password, 10) });
   }
 
@@ -160,7 +146,7 @@ export class AuthService {
     if (!profile.emailVerified) throw new AuthError(403, "Your Google account's email address is not verified");
     const email = normaliseEmail(profile.email);
     if (!isEmail(email)) throw new AuthError(403, "Your Google account has no usable email address");
-    const finish = (record: UserRecord, created: boolean) => ({ user: this.publicUser(record), token: this.sign(record), created, onboarding: this.onboardingFor(record) });
+    const finish = (record: UserRecord, created: boolean) => ({ user: publicUser(record), token: this.sign(record), created, onboarding: this.onboardingFor(record) });
     const linked = await this.users.findByGoogleSub(profile.sub);
     if (linked) return finish(linked, false);
     const key = emailKeyOf(email);
@@ -183,11 +169,11 @@ export class AuthService {
   }
 
   async findUserByEmail(emailRaw: string) { return this.users.findByEmail(emailKeyOf(emailRaw)); }
-  sessionFor(user: UserRecord) { return { user: this.publicUser(user), token: this.sign(user) }; }
+  sessionFor(user: UserRecord) { return { user: publicUser(user), token: this.sign(user) }; }
 
   /** What the person still has to do after their first sign-in (patients only): pick a language, and set a password if they came through Google. */
   onboardingFor(user: UserRecord): Onboarding {
-    return this.roleOf(user) === "patient" ? { language: !user.preferences?.language, password: !user.passwordHash } : { language: false, password: false };
+    return user.role === "patient" ? { language: !user.preferences?.language, password: !user.passwordHash } : { language: false, password: false };
   }
   async getMe(userId: string): Promise<{ preferences: UserPreferences; onboarding: Onboarding }> {
     const user = await this.users.findById(userId);
@@ -197,10 +183,10 @@ export class AuthService {
 
   async listUsers() {
     return (await this.users.list()).map((user) => ({
-      id: user.id, name: user.name, role: this.roleOf(user), emailHint: maskEmail(user.email), createdAt: user.createdAt,
+      id: user.id, name: user.name, role: user.role, emailHint: maskEmail(user.email), createdAt: user.createdAt,
       signIn: [user.passwordHash ? "password" : "", user.googleSub ? "Google" : ""].filter(Boolean).join(" + ") || "none",
       locked: !!user.lockedUntil && user.lockedUntil > Date.now(),
-      staffRole: this.roleOf(user) === "staff" ? (user.staffRole ?? "admin") : undefined, mfa: this.roleOf(user) !== "patient" ? !!user.mfa?.enabledAt : undefined,
+      staffRole: user.role === "staff" ? (user.staffRole ?? "admin") : undefined, mfa: user.role !== "patient" ? !!user.mfa?.enabledAt : undefined,
     }));
   }
 
@@ -217,7 +203,7 @@ export class AuthService {
       // Only session tokens (a bare "sub") are accepted; other signed tokens (Google state, email links) are not.
       const id = typeof payload === "object" && typeof payload.sub === "string" && Object.keys(payload).every((key) => ["sub", "iat", "exp"].includes(key)) ? payload.sub : undefined;
       const user = id ? await this.users.findById(id) : undefined;
-      return user ? this.publicUser(user) : undefined;
+      return user ? publicUser(user) : undefined;
     } catch { return undefined; }
   }
 
@@ -254,14 +240,14 @@ export class AuthService {
   async mfaStatus(userId: string, required: boolean) {
     const user = await this.users.findById(userId);
     const enrolled = !!user?.mfa?.enabledAt;
-    return { needed: !!user && this.roleOf(user) !== "patient" && (enrolled || required), enrolled };
+    return { needed: !!user && user.role !== "patient" && (enrolled || required), enrolled };
   }
   /** A 10-minute token proving the password step passed; it is not a session token. */
   signMfaToken(userId: string) { return this.signPurpose("mfa", { uid: userId }, 10 * 60); }
   readMfaToken(token: string | undefined) { return this.readPurpose(token, "mfa")?.uid; }
   async startMfaSetup(userId: string) {
     const user = await this.users.findById(userId);
-    if (!user || this.roleOf(user) === "patient") throw new AuthError(403, "Only staff and admin accounts use an authenticator app");
+    if (!user || user.role === "patient") throw new AuthError(403, "Only staff and admin accounts use an authenticator app");
     if (user.mfa?.enabledAt) throw new AuthError(409, "An authenticator app is already set up for this account");
     const secret = newTotpSecret();
     await this.users.update(userId, { mfa: { secret: sealSecret(secret, this.secret) } });
@@ -301,11 +287,20 @@ export class AuthService {
 
   /** Provision a staff account (CLI / seed script). A staff member may later also link Google with the same email. */
   async createStaff(input: { id?: string; name: string; email: string; password: string; staffRole?: StaffRole }) {
+    return this.provision("staff", input);
+  }
+
+  /** Provision a blog administrator (seed script). The role manages the public blog and has no access to cases. */
+  async createAdmin(input: { name: string; email: string; password: string }) {
+    return this.provision("admin", input);
+  }
+
+  private async provision(role: "staff" | "admin", input: { id?: string; name: string; email: string; password: string; staffRole?: StaffRole }) {
     const email = normaliseEmail(input.email);
     if (!isEmail(email)) throw new AuthError(400, "Enter a valid email address");
-    if (input.password.length < 12) throw new AuthError(400, "Staff passwords must be at least 12 characters");
-    const record: UserRecord = { id: input.id ?? `staff-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role: "staff", email, emailKey: emailKeyOf(email), emailVerified: true, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now(), staffRole: input.staffRole };
+    if (input.password.length < 12) throw new AuthError(400, `${role === "staff" ? "Staff" : "Admin"} passwords must be at least 12 characters`);
+    const record: UserRecord = { id: input.id ?? `${role}-${randomUUID().slice(0, 8)}`, name: input.name.trim(), role, email, emailKey: emailKeyOf(email), emailVerified: true, passwordHash: await bcrypt.hash(input.password, 10), failedAttempts: 0, createdAt: Date.now(), ...(role === "staff" ? { staffRole: input.staffRole } : {}) };
     if (!(await this.users.create(record))) throw new AuthError(409, "An account with this email already exists");
-    return this.publicUser(record);
+    return publicUser(record);
   }
 }

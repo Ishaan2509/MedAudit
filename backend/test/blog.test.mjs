@@ -8,8 +8,7 @@ process.env.SEED_DEMO_DATA = "true";
 process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123";
 
 const { buildServices, useServicesForTesting } = await import("../src/container.ts");
-const sent = [];
-const services = buildServices({ store: "memory", seedDemoData: true, mailer: { async send(message) { sent.push(message); } }, adminEmails: "Editor@Example.com" });
+const services = buildServices({ store: "memory", seedDemoData: true, mailer: { async send() {} } });
 await services.runner.ensureInitialised();
 await services.auth.ensureDemoUsers();
 useServicesForTesting(services);
@@ -93,12 +92,12 @@ test("content and images are cleaned", async () => {
   assert.equal(served.res.headers.get("content-type"), "image/png");
 });
 
-test("an ADMIN_EMAILS address becomes admin only after it is verified", async () => {
-  const body = { name: "Editor", email: "editor@example.com", password: "long-enough-password" };
-  await call("/auth/register", { method: "POST", body });
-  const user = await services.auth.findUserByEmail(body.email);
-  assert.equal(services.auth.sessionFor(user).user.role, "patient");
-  await services.users.update(user.id, { emailVerified: true });
-  const signedIn = await call("/auth/login", { method: "POST", body });
+test("a provisioned admin can sign in and manage posts", async () => {
+  const account = { name: "Editor", email: "editor@example.com", password: "long-enough-password" };
+  await assert.rejects(services.auth.createAdmin({ ...account, password: "short" }), /12 characters/);
+  await services.auth.createAdmin(account);
+  await assert.rejects(services.auth.createAdmin(account), /already exists/);
+  const signedIn = await call("/auth/login", { method: "POST", body: account });
   assert.equal(signedIn.json.data.user.role, "admin");
+  assert.equal((await call("/blog/admin/posts", { cookie: signedIn.cookie })).status, 200);
 });

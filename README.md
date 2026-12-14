@@ -50,7 +50,7 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 | Case and account deletion, retention schedule, legal hold, tombstones | Privacy | — |
 | Paid expert review via Razorpay (free when not configured) | Pricing | `RAZORPAY_*`, `EXPERT_REVIEW_FEE_INR` |
 | Extraction evaluation set and scorer; KPI metrics page | Success metrics | `npm run eval:extraction` (uses Gemini) |
-| Blog: admin-only management (rich text, images, drafts, scheduling, preview) and a public, SEO-friendly blog | — | `ADMIN_EMAILS` |
+| Blog: admin-only management (rich text, images, drafts, scheduling, preview) and a public, SEO-friendly blog | — | Create an admin with `npm run seed -- --admin` |
 | Installable app (PWA): home-screen / desktop install, offline notice; no patient data cached on the device | — | — |
 | Accessibility lint (jsx-a11y), caption track, Dependabot, `npm audit` in CI | NFR, Security | — |
 
@@ -90,6 +90,7 @@ Create the first internal (staff) account — staff cannot self-register:
 
 ```bash
 STAFF_NAME="Your Name" STAFF_EMAIL=you@example.org STAFF_PASSWORD='at-least-12-characters' npm run seed --prefix backend -- --staff
+ADMIN_NAME="Your Name" ADMIN_EMAIL=editor@example.org ADMIN_PASSWORD='at-least-12-characters' npm run seed -- --admin   # blog administrator
 ```
 
 Demo accounts (only when seeded): patient `9876543210`, staff `9000000001` and `9000000002`, password `Demo@12345`.

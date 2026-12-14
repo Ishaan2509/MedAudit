@@ -17,7 +17,7 @@
     "test:backend": "npm test --prefix backend",
     "typecheck": "tsc --noEmit && npm run typecheck --prefix backend",
     "dev:api": "npm run dev --prefix backend",
-    "seed": "npm run seed --prefix backend",
+    "seed": "npm run seed --prefix backend --",
     "eval:extraction": "npm run eval:extraction --prefix backend --",
     "test:prd": "node --experimental-strip-types --test src/lib/prd-*.test.mjs"
   },

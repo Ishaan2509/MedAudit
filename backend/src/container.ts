@@ -30,7 +30,6 @@ export interface BuildOptions {
   google?: GoogleClient | null; mailer?: Mailer | null; extractor?: BillExtractor | null; reader?: SupportingReader | null; translator?: Translator | null; extractionMode?: "demo" | "ai" | "manual"; fileKey?: Buffer | null;
   classifier?: DocumentClassifier | null; policyReader?: PolicyReader | null; jobsMode?: "inline" | "deferred";
   payments?: PaymentProvider | null; expertReviewFee?: number;
-  adminEmails?: string;
 }
 
 export function buildServices(options: BuildOptions = {}): Services {
@@ -57,7 +56,7 @@ export function buildServices(options: BuildOptions = {}): Services {
   const payments = options.payments === undefined ? (env.razorpay ? new RazorpayClient(env.razorpay.keyId, env.razorpay.keySecret, env.razorpay.webhookSecret) : undefined) : options.payments ?? undefined;
   const expertReviewFee = payments ? (options.expertReviewFee ?? env.razorpay?.feeInr ?? 0) : 0;
   const blog = new BlogService(kind === "memory" ? new MemoryBlogStore() : new MongoBlogStore());
-  const services: Services = { blog, payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer, adminEmails: options.adminEmails ?? env.ADMIN_EMAILS }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
+  const services: Services = { blog, payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
   registerJobHandlers(services);
   jobs.register("dispatch-notifications", () => dispatchNotifications(services));
   return services;
