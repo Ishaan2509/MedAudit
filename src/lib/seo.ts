@@ -5,7 +5,7 @@ import { SITE_URL } from "@/components/landing/site";
 export const SITE_NAME = "MedAudit";
 export const HOME_TITLE = "MedAudit — Understand Your Medical Bills";
 export const SITE_DESCRIPTION =
-  "Medical bill audit for patients in India. Upload your hospital bill and records for an evidence-backed hospital bill review, help with health insurance claim deductions, and clear next steps.";
+  "Medical bill audit for patients in India. Upload your hospital bill for an evidence-backed review, help with insurance claim deductions and clear next steps.";
 /** The generated social preview (src/app/opengraph-image.tsx). */
 const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "MedAudit: your medical bill deserves a second look." };
 
