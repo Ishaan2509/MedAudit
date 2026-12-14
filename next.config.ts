@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/signup", destination: "/login?mode=signup", permanent: false }];
   },
+  // Browsers must always check for a new service worker rather than use a cached copy.
+  async headers() {
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] }];
+  },
   // The Express bundle is loaded at runtime (not imported), so tell output tracing to ship it with the API route.
   outputFileTracingIncludes: {
     "/api/v1/**": ["./api/_bundle.cjs"],

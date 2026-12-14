@@ -1,3 +1,4 @@
+import { InstallApp } from "@/components/pwa/InstallApp";
 import Link from "next/link";
 import { Logo } from "./Logo";
 import { ROUTES } from "./site";
@@ -39,6 +40,7 @@ export function SiteFooter() {
             <p className="mt-4 text-sm leading-6 text-ink-muted">
               MedAudit helps patients and caregivers in India understand hospital bills, review insurance deductions and prepare evidence-backed questions for hospitals and insurers.
             </p>
+            <div className="mt-5"><InstallApp /></div>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             {COLUMNS.map((column) => (

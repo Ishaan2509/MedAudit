@@ -50,6 +50,7 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 | Case and account deletion, retention schedule, legal hold, tombstones | Privacy | — |
 | Paid expert review via Razorpay (free when not configured) | Pricing | `RAZORPAY_*`, `EXPERT_REVIEW_FEE_INR` |
 | Extraction evaluation set and scorer; KPI metrics page | Success metrics | `npm run eval:extraction` (uses Gemini) |
+| Installable app (PWA): home-screen / desktop install, offline notice; no patient data cached on the device | — | — |
 | Accessibility lint (jsx-a11y), caption track, Dependabot, `npm audit` in CI | NFR, Security | — |
 
 Operations: [configuration](docs/operations/configuration.md) · [backup and restore](docs/operations/backup-restore.md) · [incident response](docs/operations/incident-response.md) · [processors](docs/operations/processor-inventory.md) · [retention](docs/operations/retention-schedule.md) · [reviewer SOP](docs/operations/reviewer-sop.md) · [pen-test plan](docs/operations/pentest-plan.md) · [accessibility](docs/operations/accessibility.md)
