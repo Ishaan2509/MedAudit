@@ -5,11 +5,20 @@ import { SITE_DESCRIPTION, absoluteUrl } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
+// Some checkers give this file only a few seconds, so a slow database must not hold it back.
+const POSTS_TIMEOUT_MS = 2000;
+
 export async function GET() {
   let articles: string[] = [];
+  let complete = true;
   try {
-    articles = (await listPublishedPosts()).map((post) => `- [${post.title.replace(/[[\]]/g, "")}](${absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)}): ${post.excerpt}`);
+    const posts = await Promise.race([
+      listPublishedPosts(),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timed out listing articles")), POSTS_TIMEOUT_MS).unref()),
+    ]);
+    articles = posts.map((post) => `- [${post.title.replace(/[[\]]/g, "")}](${absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)}): ${post.excerpt}`);
   } catch (error) {
+    complete = false;
     console.error(`[llms.txt] ${error instanceof Error ? error.message : String(error)}`);
   }
   const body = [
@@ -28,5 +37,5 @@ export async function GET() {
     ...(articles.length ? ["", "## Articles", ...articles] : []),
     "",
   ].join("\n");
-  return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": complete ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400" : "public, max-age=60" } });
 }
