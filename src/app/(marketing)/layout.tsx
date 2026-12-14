@@ -1,14 +1,8 @@
-import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import { SiteHeader } from "@/components/landing/SiteHeader";
 import { SiteFooter } from "@/components/landing/SiteFooter";
-import { SITE_URL } from "@/components/landing/site";
 
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
-
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-};
 
 /** Public, customer-facing pages. The signed-in app (patient and admin areas) keeps its own layouts. */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {

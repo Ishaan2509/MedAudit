@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { InfoPage, PlaceholderNotice } from "@/components/landing/InfoPage";
 
-export const metadata: Metadata = {
-  title: "Terms of Service",
-  description: "MedAudit terms of service.",
-  alternates: { canonical: "/terms" },
-};
+export const metadata: Metadata = pageMetadata({ title: "Terms of Service", description: "MedAudit terms of service.", path: "/terms", noindex: true });
 
 export default function TermsPage() {
   return (

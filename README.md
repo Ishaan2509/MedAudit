@@ -54,7 +54,7 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 | Installable app (PWA): home-screen / desktop install, offline notice; no patient data cached on the device | — | — |
 | Accessibility lint (jsx-a11y), caption track, Dependabot, `npm audit` in CI | NFR, Security | — |
 
-Operations: [configuration](docs/operations/configuration.md) · [backup and restore](docs/operations/backup-restore.md) · [incident response](docs/operations/incident-response.md) · [processors](docs/operations/processor-inventory.md) · [retention](docs/operations/retention-schedule.md) · [reviewer SOP](docs/operations/reviewer-sop.md) · [pen-test plan](docs/operations/pentest-plan.md) · [accessibility](docs/operations/accessibility.md)
+Operations: [configuration](docs/operations/configuration.md) · [backup and restore](docs/operations/backup-restore.md) · [incident response](docs/operations/incident-response.md) · [processors](docs/operations/processor-inventory.md) · [retention](docs/operations/retention-schedule.md) · [reviewer SOP](docs/operations/reviewer-sop.md) · [pen-test plan](docs/operations/pentest-plan.md) · [accessibility](docs/operations/accessibility.md) · [search and AI answers](docs/operations/search.md)
 
 ## Two modes
 

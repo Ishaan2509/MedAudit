@@ -4,6 +4,8 @@ import { Toaster } from "sonner";
 import { StoreProvider } from "@/components/StoreProvider";
 import { LanguageSync } from "@/components/LanguageSync";
 import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
+import { SITE_URL } from "@/components/landing/site";
+import { HOME_TITLE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -16,11 +18,20 @@ const lora = Lora({
   subsets: ["latin"],
 });
 
+// Ownership tags for Google Search Console and Bing Webmaster Tools, set as environment variables.
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION;
+
 export const metadata: Metadata = {
-  title: "MedAudit",
-  description: "Medical bill audit and resolution platform",
-  applicationName: "MedAudit",
-  appleWebApp: { capable: true, title: "MedAudit", statusBarStyle: "default" },
+  metadataBase: new URL(SITE_URL),
+  title: { default: HOME_TITLE, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
+  verification: {
+    ...(googleVerification ? { google: googleVerification } : {}),
+    ...(bingVerification ? { other: { "msvalidate.01": bingVerification } } : {}),
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#164d40" };

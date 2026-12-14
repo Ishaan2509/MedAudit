@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
 import { Sidebar } from "@/components/Sidebar";
 import { Suspense } from "react";
 import { RequireRole } from "@/components/RequireRole";
 import { ServiceBanner } from "@/components/prd/ServiceBanner";
+
+// Signed-in pages never belong in search results.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function PatientLayout({ children }: { children: React.ReactNode }) {
   return (

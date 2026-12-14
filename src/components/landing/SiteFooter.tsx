@@ -11,6 +11,7 @@ const COLUMNS = [
       { href: "/#features", label: "Features" },
       { href: "/#sample-report", label: "Sample Report" },
       { href: "/#faqs", label: "FAQs" },
+      { href: "/guides/check-hospital-bill", label: "Bill checking guide" },
     ],
   },
   {

@@ -1,0 +1,32 @@
+// A plain-text summary of the site for AI assistants (the llms.txt convention), listing the public pages only.
+import { listPublishedPosts } from "@/lib/server/api-bundle";
+import { GUIDE } from "@/lib/guide";
+import { SITE_DESCRIPTION, absoluteUrl } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  let articles: string[] = [];
+  try {
+    articles = (await listPublishedPosts()).map((post) => `- [${post.title.replace(/[[\]]/g, "")}](${absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)}): ${post.excerpt}`);
+  } catch (error) {
+    console.error(`[llms.txt] ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const body = [
+    "# MedAudit",
+    "",
+    `> ${SITE_DESCRIPTION}`,
+    "",
+    "MedAudit checks hospital bills from India line by line against the patient's records. Each line is marked verified, confirmed discrepancy, potential discrepancy or insufficient evidence. Analysts review ambiguous findings. It gives bill review and decision support only, not medical, legal, insurance or financial advice; it does not guarantee savings and does not contact hospitals or insurers without the patient's approval.",
+    "",
+    "## Pages",
+    `- [Home](${absoluteUrl("/")}): what MedAudit does, a sample report and frequently asked questions`,
+    `- [${GUIDE.title}](${absoluteUrl(GUIDE.path)}): ${GUIDE.description}`,
+    `- [About](${absoluteUrl("/about")}): principles behind the reviews`,
+    `- [Privacy Policy](${absoluteUrl("/privacy")}): how personal and health information is handled`,
+    `- [Blog](${absoluteUrl("/blog")}): guides to bills, insurance deductions and patient rights`,
+    ...(articles.length ? ["", "## Articles", ...articles] : []),
+    "",
+  ].join("\n");
+  return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}

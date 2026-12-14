@@ -9,29 +9,41 @@ import { Privacy } from "@/components/landing/Privacy";
 import { Audience } from "@/components/landing/Audience";
 import { Faq } from "@/components/landing/Faq";
 import { FinalCta } from "@/components/landing/FinalCta";
-
-const TITLE = "MedAudit — Understand Your Medical Bills";
-const DESCRIPTION =
-  "Medical bill audit for patients in India. Upload your hospital bill and records for an evidence-backed hospital bill review, help with health insurance claim deductions, and clear next steps.";
+import { FAQS } from "@/components/landing/faqs";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { HOME_TITLE, ORGANIZATION_ID, SITE_DESCRIPTION, SITE_NAME, WEBSITE_ID, absoluteUrl, graph, organization, pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: { absolute: TITLE },
-  description: DESCRIPTION,
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    url: "/",
-    siteName: "MedAudit",
-    title: TITLE,
-    description: DESCRIPTION,
-    locale: "en_IN",
-  },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+  ...pageMetadata({ title: HOME_TITLE, description: SITE_DESCRIPTION, path: "/" }),
+  title: { absolute: HOME_TITLE },
 };
+
+const video = {
+  "@type": "VideoObject",
+  name: "How MedAudit checks a hospital bill",
+  description: "A short walkthrough with a fictional patient, from uploading a hospital bill to reviewing the findings and drafting a letter.",
+  thumbnailUrl: absoluteUrl("/onboarding/medaudit-onboarding-poster.jpg"),
+  contentUrl: absoluteUrl("/onboarding/medaudit-onboarding.mp4"),
+  uploadDate: "2026-12-11T01:41:44+05:30",
+  duration: "PT2M35S",
+  inLanguage: "en-IN",
+};
+
+const structuredData = graph(
+  organization,
+  { "@type": "WebSite", "@id": WEBSITE_ID, url: absoluteUrl("/"), name: SITE_NAME, inLanguage: "en-IN", publisher: { "@id": ORGANIZATION_ID } },
+  {
+    "@type": "Service", name: "MedAudit medical bill audit", serviceType: "Medical bill audit", url: absoluteUrl("/"), description: SITE_DESCRIPTION,
+    provider: { "@id": ORGANIZATION_ID }, areaServed: { "@type": "Country", name: "India" }, audience: { "@type": "Audience", audienceType: "Patients and caregivers" },
+  },
+  { "@type": "FAQPage", mainEntity: FAQS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+  video,
+);
 
 export default function LandingPage() {
   return (
     <>
+      <JsonLd data={structuredData} />
       <Hero />
       <ProblemSection />
       <HowItWorks />

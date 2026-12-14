@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
     "/blog": ["./api/_bundle.cjs"],
     "/blog/**": ["./api/_bundle.cjs"],
     "/sitemap.xml": ["./api/_bundle.cjs"],
+    "/llms.txt": ["./api/_bundle.cjs"],
   },
   cacheComponents: false,
   partialPrefetching: false,
