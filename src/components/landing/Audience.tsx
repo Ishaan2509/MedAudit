@@ -28,7 +28,7 @@ export function Audience() {
       <Container>
         <SectionHeading
           id="audience-title"
-          eyebrow="Who MedAudit is for"
+          eyebrow="Who Daavios is for"
           title="Built for the people who actually receive the bill."
           align="center"
         />

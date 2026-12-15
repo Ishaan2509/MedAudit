@@ -18,7 +18,7 @@ export function SampleReport() {
           <SectionHeading
             id="sample-title"
             eyebrow="Sample audit report"
-            title="See what a MedAudit report looks like."
+            title="See what a Daavios report looks like."
             intro="Select a finding to see the bill line, the records it was checked against and the suggested next step."
           />
           <div className="reveal shrink-0">

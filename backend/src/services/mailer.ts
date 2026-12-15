@@ -29,7 +29,7 @@ function layout(heading: string, intro: string, buttonLabel: string, link: strin
   return `<!DOCTYPE html><html><body style="margin:0;background:#f4f7f5;font-family:Helvetica,Arial,sans-serif;color:#26352f">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;padding:32px">
-<tr><td style="font-size:20px;font-weight:bold;color:#164d40">MedAudit</td></tr>
+<tr><td style="font-size:20px;font-weight:bold;color:#164d40">Daavios</td></tr>
 <tr><td style="padding-top:20px;font-size:18px;font-weight:bold">${escapeHtml(heading)}</td></tr>
 <tr><td style="padding-top:12px;font-size:15px;line-height:24px">${escapeHtml(intro)}</td></tr>
 <tr><td style="padding:24px 0"><a href="${safeLink}" style="background:#1e7a5f;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;display:inline-block">${escapeHtml(buttonLabel)}</a></td></tr>
@@ -39,20 +39,20 @@ function layout(heading: string, intro: string, buttonLabel: string, link: strin
 }
 
 export function verificationEmail(name: string, link: string): Omit<MailMessage, "to"> {
-  const intro = `Hi ${name.split(" ")[0] || "there"}, confirm this email address to finish creating your MedAudit account.`;
-  const footnote = "This link works for 24 hours. If you did not create a MedAudit account, you can ignore this email.";
+  const intro = `Hi ${name.split(" ")[0] || "there"}, confirm this email address to finish creating your Daavios account.`;
+  const footnote = "This link works for 24 hours. If you did not create a Daavios account, you can ignore this email.";
   return {
-    subject: "Confirm your email for MedAudit",
+    subject: "Confirm your email for Daavios",
     html: layout("Confirm your email", intro, "Confirm email", link, footnote),
     text: `${intro}\n\n${link}\n\n${footnote}`,
   };
 }
 
 export function passwordResetEmail(name: string, link: string): Omit<MailMessage, "to"> {
-  const intro = `Hi ${name.split(" ")[0] || "there"}, use the button below to choose a new password for your MedAudit account.`;
+  const intro = `Hi ${name.split(" ")[0] || "there"}, use the button below to choose a new password for your Daavios account.`;
   const footnote = "This link works for 1 hour and can be used once. If you did not ask for this, you can ignore this email; your password has not changed.";
   return {
-    subject: "Reset your MedAudit password",
+    subject: "Reset your Daavios password",
     html: layout("Choose a new password", intro, "Choose a new password", link, footnote),
     text: `${intro}\n\n${link}\n\n${footnote}`,
   };

@@ -57,7 +57,7 @@ function SchemeScreening({ item, actor, isOwner }: { item: AuditCase; actor: str
       {sel("pmjayCard", "Ayushman (PM-JAY) card", [["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]])}
       {sel("hospitalType", "Hospital type", [["government", "Government"], ["private", "Private"], ["charitable-trust", "Charitable trust"], ["unsure", "Not sure"]])}
       <Field label="People in household"><input name="householdSize" type="number" min={1} max={30} defaultValue={ans.householdSize} className={input}/></Field>
-      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="consent" required defaultChecked={!!a?.consentAt} className="mt-1"/>I agree that MedAudit may use these answers to suggest schemes and assistance for this case.</label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="consent" required defaultChecked={!!a?.consentAt} className="mt-1"/>I agree that Daavios may use these answers to suggest schemes and assistance for this case.</label>
       <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary}>Show options</button>{a?.answers ? <button type="button" className={secondary} onClick={async () => show(await act.clearAssistanceData({ caseId: item.id, actor }))}>Delete my answers</button> : null}</div>
     </form> : <Notice>Only the account owner can answer these questions.</Notice>}
     {results.length ? <div className="mt-5 space-y-3">{results.map((r) => { const rule = rules.find((x) => x.id === r.schemeId); if (!rule) return null; return <article key={r.schemeId} className="rounded-xl border border-[#e8efeb] p-4">
@@ -77,7 +77,7 @@ function SchemeScreening({ item, actor, isOwner }: { item: AuditCase; actor: str
 function HardshipRequest({ item, actor }: { item: AuditCase; actor: string }) {
   const h = item.assistance?.hardship;
   const [letter, setLetter] = useState<string | null>(null);
-  return <Section title="Ask the hospital for a discount or charity review" hint="Share only what you choose. Income is left out unless you tick the box. MedAudit never sends this for you.">
+  return <Section title="Ask the hospital for a discount or charity review" hint="Share only what you choose. Income is left out unless you tick the box. Daavios never sends this for you.">
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault(); const v = formValues(e.currentTarget);
       if (show(await act.saveHardshipRequest({ caseId: item.id, requestType: v.requestType as "discount", householdSize: v.householdSize ? Number(v.householdSize) : undefined, incomeBand: v.incomeBand as AssistanceAnswers["monthlyHouseholdIncome"], circumstances: v.circumstances, requestedRemedy: v.requestedRemedy, includeIncome: v.includeIncome === "on", letter: letter ?? undefined, actor }))) setLetter(null);

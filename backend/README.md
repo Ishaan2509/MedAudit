@@ -1,4 +1,4 @@
-# MedAudit API — M0 Foundation
+# Daavios API — M0 Foundation
 
 This directory contains the Express API foundation. It is intentionally not the complete backend yet: case/auth/document endpoints and their persistence models are added in later milestones against the TDD contracts.
 

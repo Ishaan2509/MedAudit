@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-// Makes MedAudit installable (served at /manifest.webmanifest).
+// Makes Daavios installable (served at /manifest.webmanifest).
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "MedAudit — Medical bill audit",
-    short_name: "MedAudit",
+    name: "Daavios — Medical bill audit",
+    short_name: "Daavios",
     description: "Understand hospital charges and get evidence-backed guidance on your medical bill.",
     // Signed-out people are sent to sign-in; staff are sent on to their own dashboard.
     start_url: "/dashboard",

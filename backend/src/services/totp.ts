@@ -34,7 +34,7 @@ export function verifyTotp(secret: string, code: string, lastStep = -1, now = Da
   }
   return undefined;
 }
-export const otpauthUrl = (secret: string, account: string) => `otpauth://totp/${encodeURIComponent(`MedAudit:${account}`)}?secret=${secret}&issuer=MedAudit&algorithm=SHA1&digits=6&period=30`;
+export const otpauthUrl = (secret: string, account: string) => `otpauth://totp/${encodeURIComponent(`Daavios:${account}`)}?secret=${secret}&issuer=Daavios&algorithm=SHA1&digits=6&period=30`;
 
 /** The secret is stored encrypted with a key derived from the server secret (AES-256-GCM). */
 const keyOf = (serverSecret: string) => createHash("sha256").update(`medaudit-mfa:${serverSecret}`).digest();

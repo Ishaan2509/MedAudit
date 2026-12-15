@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 const video = {
   "@type": "VideoObject",
-  name: "How MedAudit checks a hospital bill",
+  name: "How Daavios checks a hospital bill",
   description: "A short walkthrough with a fictional patient, from uploading a hospital bill to reviewing the findings and drafting a letter.",
   thumbnailUrl: absoluteUrl("/onboarding/medaudit-onboarding-poster.jpg"),
   contentUrl: absoluteUrl("/onboarding/medaudit-onboarding.mp4"),
@@ -33,7 +33,7 @@ const structuredData = graph(
   organization,
   { "@type": "WebSite", "@id": WEBSITE_ID, url: absoluteUrl("/"), name: SITE_NAME, inLanguage: "en-IN", publisher: { "@id": ORGANIZATION_ID } },
   {
-    "@type": "Service", name: "MedAudit medical bill audit", serviceType: "Medical bill audit", url: absoluteUrl("/"), description: SITE_DESCRIPTION,
+    "@type": "Service", name: "Daavios medical bill audit", serviceType: "Medical bill audit", url: absoluteUrl("/"), description: SITE_DESCRIPTION,
     provider: { "@id": ORGANIZATION_ID }, areaServed: { "@type": "Country", name: "India" }, audience: { "@type": "Audience", audienceType: "Patients and caregivers" },
   },
   { "@type": "FAQPage", mainEntity: FAQS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

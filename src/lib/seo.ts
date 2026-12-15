@@ -2,12 +2,12 @@
 import type { Metadata } from "next";
 import { SITE_URL } from "@/components/landing/site";
 
-export const SITE_NAME = "MedAudit";
-export const HOME_TITLE = "MedAudit — Understand Your Medical Bills";
+export const SITE_NAME = "Daavios";
+export const HOME_TITLE = "Daavios — Understand Your Medical Bills";
 export const SITE_DESCRIPTION =
   "Medical bill audit for patients in India. Upload your hospital bill for an evidence-backed review, help with insurance claim deductions and clear next steps.";
 /** The generated social preview (src/app/opengraph-image.tsx). */
-const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "MedAudit: your medical bill deserves a second look." };
+const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Daavios: your medical bill deserves a second look." };
 
 export const absoluteUrl = (path: string) => (path.startsWith("/") ? `${SITE_URL}${path}` : path);
 
@@ -35,7 +35,7 @@ export const organization = {
   name: SITE_NAME,
   url: `${SITE_URL}/`,
   logo: { "@type": "ImageObject", url: `${SITE_URL}/icons/icon-512.png`, width: 512, height: 512 },
-  description: "MedAudit is an India-focused medical bill audit service for patients and caregivers.",
+  description: "Daavios is an India-focused medical bill audit service for patients and caregivers.",
   areaServed: { "@type": "Country", name: "India" },
 };
 

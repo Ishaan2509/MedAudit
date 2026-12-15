@@ -53,7 +53,7 @@ export const updateDeadlineRule = act.updateDeadlineRule;
 export const applyExtraction = act.applyExtraction;
 
 /**
- * Shares one case with another person's MedAudit account (PRD FR-004). In API mode the server finds the account by
+ * Shares one case with another person's Daavios account (PRD FR-004). In API mode the server finds the account by
  * email and records the grant; in the browser demo there are no other accounts, so a demo caregiver is recorded.
  */
 export async function grantCaregiver(input: { caseId: string; email: string; relationship: string; expiresAt: string; attestation: boolean; actor: string; actorId: string }) {

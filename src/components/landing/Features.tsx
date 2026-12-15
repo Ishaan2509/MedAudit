@@ -36,7 +36,7 @@ export function Features() {
           id="features-title"
           eyebrow="Features and capabilities"
           title="A careful review of every charge, and the evidence behind it."
-          intro="MedAudit combines rule-based checks, cross-document verification and human expertise, so every finding can be traced back to a source."
+          intro="Daavios combines rule-based checks, cross-document verification and human expertise, so every finding can be traced back to a source."
         />
 
         <div className="mt-14 grid gap-5 lg:grid-cols-6">
@@ -158,7 +158,7 @@ export function Features() {
               <div>
                 <FeatureTitle icon={<Mail size={20} />} kicker="F" title="Guided next steps" />
                 <p className="mt-3 leading-7 text-ink-muted">
-                  Know exactly what to ask and what to attach. MedAudit prepares the material; you review it and decide whether, when and how to send it.
+                  Know exactly what to ask and what to attach. Daavios prepares the material; you review it and decide whether, when and how to send it.
                 </p>
                 <ul className="mt-5 flex flex-wrap gap-2">
                   {["Clarification questions", "Draft letters", "Evidence summaries", "Escalation guidance", "Hospital & insurer communications"].map((item) => (

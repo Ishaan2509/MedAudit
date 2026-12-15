@@ -4,7 +4,7 @@ import type { StateLegalRoute } from "./prd-types.ts";
 // * CEA adoption is taken from the MoHFW Clinical Establishments Act portal (checked 12 Dec 2026): "adopted in the
 //   19 States/UTs namely, Arunachal Pradesh, Assam, Bihar, Haryana, Himachal Pradesh, Jharkhand, Mizoram, Rajasthan,
 //   Sikkim, Telangana, Uttar Pradesh, Uttarakhand, and all Union Territories except the NCT of Delhi".
-// * Separate state laws listed for other states are MedAudit's research and must be confirmed by counsel.
+// * Separate state laws listed for other states are Daavios' research and must be confirmed by counsel.
 // Every row starts DISABLED: a state's hospital-complaint routes are shown to patients only after counsel approves it
 // in Operations → State legal matrix (the launch gate in PRD §2.3).
 const CEA_SOURCE = "MoHFW, Clinical Establishments Act portal (clinicalestablishments.mohfw.gov.in), adoption list";
@@ -58,7 +58,7 @@ export const DEFAULT_STATE_ROUTES: StateLegalRoute[] = ROWS.map(([state, kind, c
   healthAuthority: undefined,
   stateSchemes: schemes ?? [],
   grievanceChannels: ceaStatus === "Central Act adopted" ? [CEA_PORTAL] : [],
-  sources: ceaStatus === "Central Act adopted" ? [CEA_SOURCE] : ceaStatus === "State law" ? ["MedAudit research — counsel to confirm the Act, its current amendments and the complaint authority"] : [],
+  sources: ceaStatus === "Central Act adopted" ? [CEA_SOURCE] : ceaStatus === "State law" ? ["Daavios research — counsel to confirm the Act, its current amendments and the complaint authority"] : [],
   lastVerified: ceaStatus === "Central Act adopted" ? "2026-12-12" : undefined,
   enabled: false,
 }));
@@ -66,5 +66,5 @@ export const DEFAULT_STATE_ROUTES: StateLegalRoute[] = ROWS.map(([state, kind, c
 /** National consumer routes. These are not hospital regulators and are shown in every state (PRD §2.2 "Consumer complaints"). */
 export const NATIONAL_CONSUMER_ROUTES = [
   { name: "National Consumer Helpline (pre-litigation, not a court)", url: "https://consumerhelpline.gov.in/", phone: "1915", note: "Also on WhatsApp at 8800001915. You submit the complaint yourself." },
-  { name: "e-Jagriti (file a case before a Consumer Commission)", url: "https://e-jagriti.gov.in/", note: "A legal proceeding. Consider advice from a qualified advocate; MedAudit is not a law firm." },
+  { name: "e-Jagriti (file a case before a Consumer Commission)", url: "https://e-jagriti.gov.in/", note: "A legal proceeding. Consider advice from a qualified advocate; Daavios is not a law firm." },
 ];

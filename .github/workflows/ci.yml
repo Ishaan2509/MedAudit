@@ -1,4 +1,4 @@
-name: MedAudit CI
+name: Daavios CI
 
 on:
   push:

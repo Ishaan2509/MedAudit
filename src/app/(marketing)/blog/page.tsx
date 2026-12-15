@@ -24,11 +24,11 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   return (
     <Container className="py-16 sm:py-24">
       <JsonLd data={graph(organization, {
-        "@type": "Blog", url: absoluteUrl("/blog"), name: "MedAudit Blog", inLanguage: "en-IN", publisher: { "@id": ORGANIZATION_ID },
+        "@type": "Blog", url: absoluteUrl("/blog"), name: "Daavios Blog", inLanguage: "en-IN", publisher: { "@id": ORGANIZATION_ID },
         blogPost: posts.map((post) => ({ "@type": "BlogPosting", headline: post.title, url: absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`), datePublished: post.publishAt })),
       }, breadcrumbs([{ name: "Blog", path: "/blog" }]))} />
       <header className="max-w-2xl">
-        <Eyebrow>MedAudit Blog</Eyebrow>
+        <Eyebrow>Daavios Blog</Eyebrow>
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Understand your medical bill</h1>
         <p className="mt-4 text-base leading-7 text-ink-muted">Plain-language guides to hospital bills, insurance deductions and patient rights.</p>
         <p className="mt-3 text-sm"><Link href={GUIDE.path} className="font-semibold text-forest underline underline-offset-4">Start here: {GUIDE.title}</Link></p>

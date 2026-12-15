@@ -32,7 +32,7 @@ export function PaymentPanel({ item }: { item: AuditCase }) {
     if (!order.data) { setBusy(false); show({ ok: false, message: order.message ?? "Could not start the payment" }); return; }
     if (!(await loadCheckout()) || !window.Razorpay) { setBusy(false); show({ ok: false, message: "The payment window could not load. Check your connection." }); return; }
     const checkout = new window.Razorpay({
-      key: order.data.keyId, order_id: order.data.orderId, amount: order.data.amount, currency: "INR", name: "MedAudit", description: order.data.description,
+      key: order.data.keyId, order_id: order.data.orderId, amount: order.data.amount, currency: "INR", name: "Daavios", description: order.data.description,
       notes: { caseId: item.id }, theme: { color: "#1e7a5f" },
       handler: async (r: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
         const result = await apiResultCall("/payments/verify", { method: "POST", body: JSON.stringify({ caseId: item.id, orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }) });
@@ -43,13 +43,13 @@ export function PaymentPanel({ item }: { item: AuditCase }) {
     checkout.on("payment.failed", (r) => { setBusy(false); show({ ok: false, message: r.error?.description ?? "The payment did not go through" }); });
     checkout.open();
   };
-  return <Section title="Expert review fee" hint="The automated checks are free. A MedAudit analyst's expert review of your bill, with a reviewed report, has a one-time fee.">
+  return <Section title="Expert review fee" hint="The automated checks are free. A Daavios analyst's expert review of your bill, with a reviewed report, has a one-time fee.">
     <div className="flex flex-wrap items-center gap-3"><p className="text-2xl font-semibold text-[#164d40]">{inr(p.amount)}</p><Badge tone="warn">due</Badge></div>
     <ul className="mt-3 list-disc pl-5 text-sm text-[#52635d]">
       <li>One payment for this case, including GST if applicable. No success fee, no subscription.</li>
       <li>It pays for the review work, not for any outcome: we cannot promise a refund, discount or claim settlement.</li>
       <li>If we cannot review the case (for example, the documents cannot be read), the fee is refunded in full.</li>
-      <li>Card, UPI and bank details are entered only on Razorpay&apos;s secure form; MedAudit never sees them.</li>
+      <li>Card, UPI and bank details are entered only on Razorpay&apos;s secure form; Daavios never sees them.</li>
     </ul>
     <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1"/>I have read the above.</label>
     <button type="button" disabled={!agreed || busy} onClick={() => void pay()} className={primary + " mt-3"}>{busy ? "Opening payment…" : `Pay ${inr(p.amount)}`}</button>

@@ -34,7 +34,7 @@ export function ProblemSection() {
       <Container>
         <SectionHeading
           id="problem-title"
-          eyebrow="Why MedAudit exists"
+          eyebrow="Why Daavios exists"
           title="Medical bills are hard to understand, even for careful readers."
           intro="Most questions about a bill are reasonable ones, and most charges have an explanation. What is missing is an easy way to connect each charge to the records behind it."
         />

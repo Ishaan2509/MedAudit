@@ -27,7 +27,7 @@ export function MfaStep({ token, enrolled, onDone, onCancel }: { token?: string;
       <p>Staff accounts need a second step. In Google Authenticator, Microsoft Authenticator or a similar app, add an account with this setup key (or open the link on the device that has the app):</p>
       {setup ? <><p className="break-all rounded-lg bg-[#f0f8f4] p-3 font-mono text-sm tracking-wider text-[#164d40]" aria-label="Setup key">{setup.secret.match(/.{1,4}/g)?.join(" ")}</p><a className="text-xs text-[#1e7a5f] underline" href={setup.otpauthUrl}>Open in authenticator app</a></> : <p>Preparing a key…</p>}
       <p>Then type the 6-digit code it shows.</p>
-    </div> : <p className="text-sm text-[#52635d]">Open your authenticator app and type the current 6-digit code for MedAudit.</p>}
+    </div> : <p className="text-sm text-[#52635d]">Open your authenticator app and type the current 6-digit code for Daavios.</p>}
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" className="h-12 flex-1 rounded-xl border border-[#dce7e1] px-3 text-center font-mono text-lg tracking-[0.4em]"/>
       <button disabled={busy} className="h-12 rounded-xl bg-[#1e7a5f] px-5 text-sm font-semibold text-white disabled:opacity-60">Verify</button>

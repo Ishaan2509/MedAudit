@@ -10,7 +10,7 @@ type Policy = { intro: string; updated: string; sections: Section[]; contactHead
 const EN: Policy = {
   toggle: "हिन्दी में पढ़ें",
   updated: `Version ${PRIVACY_VERSION} · last updated ${PRIVACY_UPDATED}`,
-  intro: "MedAudit helps you understand a hospital bill. To do that we handle personal and health information, so this page explains in plain words what we collect, why, who can see it, and what you can do about it. It describes how the service works today.",
+  intro: "Daavios helps you understand a hospital bill. To do that we handle personal and health information, so this page explains in plain words what we collect, why, who can see it, and what you can do about it. It describes how the service works today.",
   sections: [
     { h: "What we collect", ul: [
       "Account details: your name and email address, and a password (stored only as a one-way hash, never in readable form). If you sign in with Google, we receive your name, your email address and a Google account identifier. We do not receive your Google password.",
@@ -29,9 +29,9 @@ const EN: Policy = {
     { h: "Who can see your information", ul: [
       "You.",
       "People you choose: if you share a case with someone, they can see that case until the access expires or you remove it.",
-      "MedAudit analysts and staff, to review your case. Expert review by an analyst is a separate consent that you can give or withdraw for each case; without it, no human-reviewed report can be published.",
+      "Daavios analysts and staff, to review your case. Expert review by an analyst is a separate consent that you can give or withdraw for each case; without it, no human-reviewed report can be published.",
     ], p: ["Other patients cannot see your cases or documents."] },
-    { h: "Services that help us run MedAudit", p: ["We use outside providers for specific jobs. Each receives only what that job needs."], ul: [
+    { h: "Services that help us run Daavios", p: ["We use outside providers for specific jobs. Each receives only what that job needs."], ul: [
       "Google Gemini (Google): when a case is accepted, the itemized bill you uploaded is sent to Google's Gemini service so the bill lines can be read automatically. The reading is only a proposal: you confirm it, and the checks and decisions are made by fixed rules and human reviewers.",
       "Google sign-in: if you choose “Continue with Google”.",
       "Resend: delivers our account emails (confirmation and password reset). It receives your email address and your first name.",
@@ -56,8 +56,8 @@ const EN: Policy = {
       "Ask us to correct or delete your information, or to close your account: contact us using the details below.",
       "Complain: contact us first. You may also approach the Data Protection Board of India once it is operating.",
     ] },
-    { h: "Children", p: ["MedAudit is for adults. If you upload a bill or records for a child, you must be that child's parent or legal guardian."] },
-    { h: "Not medical or legal advice", p: ["MedAudit supports your decisions about a bill. It does not give medical, legal or insurance advice, and it does not guarantee any result with a hospital or insurer."] },
+    { h: "Children", p: ["Daavios is for adults. If you upload a bill or records for a child, you must be that child's parent or legal guardian."] },
+    { h: "Not medical or legal advice", p: ["Daavios supports your decisions about a bill. It does not give medical, legal or insurance advice, and it does not guarantee any result with a hospital or insurer."] },
     { h: "Changes to this policy", p: ["If we change this policy in a way that matters to you, we will update the version and date at the top and tell you in the app."] },
   ],
   contactHeading: "Contact us about privacy",
@@ -69,7 +69,7 @@ const EN: Policy = {
 const HI: Policy = {
   toggle: "Read in English",
   updated: `संस्करण ${PRIVACY_VERSION} · अंतिम अपडेट ${PRIVACY_UPDATED}`,
-  intro: "MedAudit आपको अस्पताल का बिल समझने में मदद करता है। इसके लिए हम आपकी व्यक्तिगत और स्वास्थ्य संबंधी जानकारी संभालते हैं। इस पृष्ठ पर सरल शब्दों में बताया गया है कि हम क्या इकट्ठा करते हैं, क्यों, उसे कौन देख सकता है और आपके पास क्या विकल्प हैं। यह बताता है कि सेवा आज कैसे काम करती है।",
+  intro: "Daavios आपको अस्पताल का बिल समझने में मदद करता है। इसके लिए हम आपकी व्यक्तिगत और स्वास्थ्य संबंधी जानकारी संभालते हैं। इस पृष्ठ पर सरल शब्दों में बताया गया है कि हम क्या इकट्ठा करते हैं, क्यों, उसे कौन देख सकता है और आपके पास क्या विकल्प हैं। यह बताता है कि सेवा आज कैसे काम करती है।",
   sections: [
     { h: "हम क्या जानकारी इकट्ठा करते हैं", ul: [
       "खाते की जानकारी: आपका नाम, ईमेल पता और पासवर्ड (पासवर्ड केवल एकतरफ़ा हैश के रूप में रखा जाता है, पढ़ने योग्य रूप में कभी नहीं)। यदि आप Google से साइन इन करते हैं, तो हमें आपका नाम, ईमेल पता और Google खाते की पहचान मिलती है। हमें आपका Google पासवर्ड नहीं मिलता।",
@@ -88,9 +88,9 @@ const HI: Policy = {
     { h: "आपकी जानकारी कौन देख सकता है", ul: [
       "आप।",
       "वे लोग जिन्हें आप चुनते हैं: यदि आप कोई केस किसी के साथ साझा करते हैं, तो वह व्यक्ति उस केस को तब तक देख सकता है जब तक पहुँच की अवधि समाप्त न हो या आप उसे हटा न दें।",
-      "MedAudit के विश्लेषक और स्टाफ, आपके केस की समीक्षा के लिए। विश्लेषक द्वारा समीक्षा हर केस के लिए एक अलग सहमति है जिसे आप दे या वापस ले सकते हैं; इसके बिना मानव-समीक्षित रिपोर्ट प्रकाशित नहीं की जा सकती।",
+      "Daavios के विश्लेषक और स्टाफ, आपके केस की समीक्षा के लिए। विश्लेषक द्वारा समीक्षा हर केस के लिए एक अलग सहमति है जिसे आप दे या वापस ले सकते हैं; इसके बिना मानव-समीक्षित रिपोर्ट प्रकाशित नहीं की जा सकती।",
     ], p: ["दूसरे मरीज़ आपके केस या दस्तावेज़ नहीं देख सकते।"] },
-    { h: "वे सेवाएँ जो MedAudit चलाने में मदद करती हैं", p: ["हम कुछ खास कामों के लिए बाहरी सेवा प्रदाताओं का उपयोग करते हैं। हर एक को केवल उतनी ही जानकारी मिलती है जितनी उस काम के लिए ज़रूरी है।"], ul: [
+    { h: "वे सेवाएँ जो Daavios चलाने में मदद करती हैं", p: ["हम कुछ खास कामों के लिए बाहरी सेवा प्रदाताओं का उपयोग करते हैं। हर एक को केवल उतनी ही जानकारी मिलती है जितनी उस काम के लिए ज़रूरी है।"], ul: [
       "Google Gemini (Google): जब कोई केस स्वीकार किया जाता है, तो आपका अपलोड किया विस्तृत बिल Google की Gemini सेवा को भेजा जाता है ताकि बिल की पंक्तियाँ अपने-आप पढ़ी जा सकें। यह पढ़ना केवल एक सुझाव है: आप उसकी पुष्टि करते हैं, और जाँच व निर्णय तय नियमों और मानव समीक्षकों द्वारा किए जाते हैं।",
       "Google साइन-इन: यदि आप “Google से जारी रखें” चुनते हैं।",
       "Resend: हमारे खाते के ईमेल (पुष्टि और पासवर्ड रीसेट) पहुँचाता है। उसे आपका ईमेल पता और आपका पहला नाम मिलता है।",
@@ -115,8 +115,8 @@ const HI: Policy = {
       "अपनी जानकारी सुधारने या हटाने, या खाता बंद करने के लिए कहना: नीचे दिए विवरण पर हमसे संपर्क करें।",
       "शिकायत: पहले हमसे संपर्क करें। भारत का डेटा संरक्षण बोर्ड शुरू होने पर आप उससे भी संपर्क कर सकते हैं।",
     ] },
-    { h: "बच्चे", p: ["MedAudit वयस्कों के लिए है। यदि आप किसी बच्चे का बिल या रिकॉर्ड अपलोड करते हैं, तो आपको उस बच्चे का माता-पिता या कानूनी अभिभावक होना चाहिए।"] },
-    { h: "यह चिकित्सा या कानूनी सलाह नहीं है", p: ["MedAudit बिल के बारे में आपके निर्णयों में सहायता करता है। यह चिकित्सा, कानूनी या बीमा संबंधी सलाह नहीं देता, और अस्पताल या बीमा कंपनी के साथ किसी नतीजे की गारंटी नहीं देता।"] },
+    { h: "बच्चे", p: ["Daavios वयस्कों के लिए है। यदि आप किसी बच्चे का बिल या रिकॉर्ड अपलोड करते हैं, तो आपको उस बच्चे का माता-पिता या कानूनी अभिभावक होना चाहिए।"] },
+    { h: "यह चिकित्सा या कानूनी सलाह नहीं है", p: ["Daavios बिल के बारे में आपके निर्णयों में सहायता करता है। यह चिकित्सा, कानूनी या बीमा संबंधी सलाह नहीं देता, और अस्पताल या बीमा कंपनी के साथ किसी नतीजे की गारंटी नहीं देता।"] },
     { h: "इस नीति में बदलाव", p: ["यदि हम इस नीति में कोई ऐसा बदलाव करते हैं जो आपके लिए मायने रखता है, तो हम ऊपर का संस्करण और तारीख़ अपडेट करेंगे और ऐप में आपको बताएँगे।"] },
   ],
   contactHeading: "गोपनीयता के बारे में हमसे संपर्क करें",

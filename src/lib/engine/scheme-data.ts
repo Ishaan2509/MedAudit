@@ -96,7 +96,7 @@ export const DEFAULT_SCHEME_RULES: SchemeRule[] = [
     conditions: ["Each hospital sets its own rules and decides itself.", "A short, factual request with supporting documents works best."],
     match: {},
     documents: ["Final bill", "Proof of income or hardship (only what the hospital asks for)"],
-    applyRoute: "Use “Hardship / discount request” and “Payment plan request” in MedAudit to prepare a letter, then give it to the billing or patient welfare desk.",
+    applyRoute: "Use “Hardship / discount request” and “Payment plan request” in Daavios to prepare a letter, then give it to the billing or patient welfare desk.",
     officialUrl: "", sourceVersion: "Provider-specific", lastVerified: "", active: true,
   },
   {

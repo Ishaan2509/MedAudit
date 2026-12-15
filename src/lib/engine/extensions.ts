@@ -37,7 +37,7 @@ export function grantCaregiverAccess(input: {
   const item = findCase(input.caseId);
   if (!item) return { ok: false, message: "Case not found" };
   if (CLOSED.includes(item.status)) return { ok: false, message: "Access cannot be granted on a closed case" };
-  if (!input.caregiverId.trim() || !input.caregiverName.trim()) return { ok: false, message: "The caregiver must have a MedAudit account" };
+  if (!input.caregiverId.trim() || !input.caregiverName.trim()) return { ok: false, message: "The caregiver must have a Daavios account" };
   if (input.caregiverId === item.ownerId || input.caregiverId === input.actorId) return { ok: false, message: "You already have access to this case" };
   if (!(CAREGIVER_RELATIONSHIPS as readonly string[]).includes(input.relationship)) return { ok: false, message: "Choose the caregiver's relationship to the patient" };
   if (!input.attestation) return { ok: false, message: "Confirm that you are the patient, or their guardian or lawful representative, and authorise this access" };
@@ -60,7 +60,7 @@ export function grantCaregiverAccess(input: {
     target.caregivers = [grant, ...(target.caregivers ?? [])];
     event(item.id, "Caregiver access granted", `${grant.name} (${grant.relationship}) may view and act on this case until ${grant.expiresAt}. They cannot change consent or caregiver access.`, input.actor, "patient")(draft);
     log(draft, "Caregiver access granted", `${item.id}: ${grant.userId} as ${grant.relationship}, expires ${grant.expiresAt}.`, input.actor, "patient");
-    draft.notifications.unshift({ id: id("N"), caseId: item.id, title: "Case shared with you", text: `${input.actor} gave you caregiver access to a MedAudit case until ${grant.expiresAt}.`, unread: true, date: dateOnly(now()), recipientId: grant.userId });
+    draft.notifications.unshift({ id: id("N"), caseId: item.id, title: "Case shared with you", text: `${input.actor} gave you caregiver access to a Daavios case until ${grant.expiresAt}.`, unread: true, date: dateOnly(now()), recipientId: grant.userId });
   });
   return { ok: true, message: `${grant.name} now has access until ${grant.expiresAt}`, grantId: grant.id };
 }

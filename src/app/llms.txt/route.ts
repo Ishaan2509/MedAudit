@@ -22,14 +22,14 @@ export async function GET() {
     console.error(`[llms.txt] ${error instanceof Error ? error.message : String(error)}`);
   }
   const body = [
-    "# MedAudit",
+    "# Daavios",
     "",
     `> ${SITE_DESCRIPTION}`,
     "",
-    "MedAudit checks hospital bills from India line by line against the patient's records. Each line is marked verified, confirmed discrepancy, potential discrepancy or insufficient evidence. Analysts review ambiguous findings. It gives bill review and decision support only, not medical, legal, insurance or financial advice; it does not guarantee savings and does not contact hospitals or insurers without the patient's approval.",
+    "Daavios checks hospital bills from India line by line against the patient's records. Each line is marked verified, confirmed discrepancy, potential discrepancy or insufficient evidence. Analysts review ambiguous findings. It gives bill review and decision support only, not medical, legal, insurance or financial advice; it does not guarantee savings and does not contact hospitals or insurers without the patient's approval.",
     "",
     "## Pages",
-    `- [Home](${absoluteUrl("/")}): what MedAudit does, a sample report and frequently asked questions`,
+    `- [Home](${absoluteUrl("/")}): what Daavios does, a sample report and frequently asked questions`,
     `- [${GUIDE.title}](${absoluteUrl(GUIDE.path)}): ${GUIDE.description}`,
     `- [About](${absoluteUrl("/about")}): principles behind the reviews`,
     `- [Privacy Policy](${absoluteUrl("/privacy")}): how personal and health information is handled`,

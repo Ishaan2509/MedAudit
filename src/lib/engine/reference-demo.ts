@@ -9,14 +9,14 @@ const governance = { draftedBy: "Demo data", draftedAt: "01 Dec 2026, 09:00", re
 export const DEMO_REFERENCE_DATASETS: ReferenceDataset[] = [
   {
     id: "REF-DEMO-NPPA", kind: "nppa-ceiling", name: "DEMO — sample medicine ceiling prices (fictional, not NPPA data)",
-    owner: "MedAudit demo", sourceUrl: undefined, sourceDocumentRef: "Demo fixture", verifiedOn: "2026-12-01",
+    owner: "Daavios demo", sourceUrl: undefined, sourceDocumentRef: "Demo fixture", verifiedOn: "2026-12-01",
     states: ["All India"], conditions: "Scheduled formulations only. Compare the exact ingredient, strength, dosage form and pack; the ceiling price excludes GST.",
     effectiveFrom: "2026-01-01", version: "demo-1", status: "approved", ...governance, nextReviewDate: "2027-06-01",
     entryCount: 4, entriesRevision: 1, changeLog: [{ at: "01 Dec 2026, 09:00", by: "Demo data", change: "Demo dataset created" }], demo: true,
   },
   {
     id: "REF-DEMO-CGHS", kind: "cghs-rate", name: "DEMO — sample CGHS-style rate schedule, Delhi (fictional)",
-    owner: "MedAudit demo", sourceDocumentRef: "Demo fixture", verifiedOn: "2026-12-01",
+    owner: "Daavios demo", sourceDocumentRef: "Demo fixture", verifiedOn: "2026-12-01",
     states: ["Delhi"], cities: ["New Delhi", "Delhi"], conditions: "Applies only to CGHS beneficiaries treated at a CGHS-empanelled hospital in this city. Not a price cap for private patients.",
     effectiveFrom: "2025-10-13", version: "demo-1", status: "approved", ...governance, nextReviewDate: "2027-06-01",
     entryCount: 3, entriesRevision: 1, changeLog: [{ at: "01 Dec 2026, 09:00", by: "Demo data", change: "Demo dataset created" }], demo: true,

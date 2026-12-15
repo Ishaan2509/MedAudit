@@ -1,4 +1,4 @@
-// MedAudit service worker. Deliberately minimal: patient data is private, so nothing from the API and no signed-in
+// Daavios service worker. Deliberately minimal: patient data is private, so nothing from the API and no signed-in
 // page is ever stored on the device. It only shows an offline notice when a page cannot be loaded.
 const CACHE = "medaudit-offline-v1";
 const OFFLINE_FILES = ["/offline.html", "/icons/icon-192.png"];

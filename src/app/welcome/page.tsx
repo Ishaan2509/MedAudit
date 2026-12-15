@@ -54,11 +54,11 @@ function Welcome() {
   return (
     <main className="grid min-h-screen place-items-center bg-[#fffbf7] px-6 py-12">
       <form onSubmit={submit} className="w-full max-w-lg">
-        <div className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">M</span><span className="font-serif text-xl font-bold text-[#164d40]">MedAudit</span></div>
+        <div className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></div>
         <h1 className="font-serif text-3xl text-[#164d40]">{hi ? `स्वागत है, ${session.name.split(" ")[0]}` : `Welcome, ${session.name.split(" ")[0]}`}</h1>
         <p className="mt-2 text-sm text-[#718079]">{hi ? "शुरू करने से पहले दो छोटी बातें।" : "Two quick things before you start."}</p>
         {onboarding.language ? <section className="mt-8">
-          <h2 className="text-sm font-semibold">{hi ? "आप किस भाषा में MedAudit इस्तेमाल करना चाहेंगे?" : "Which language would you like to use MedAudit in?"}</h2>
+          <h2 className="text-sm font-semibold">{hi ? "आप किस भाषा में Daavios इस्तेमाल करना चाहेंगे?" : "Which language would you like to use Daavios in?"}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">{option("English", "English", "Use the app in English")}{option("Hindi", "हिन्दी", "ऐप हिन्दी में इस्तेमाल करें")}</div>
           <p className="mt-3 text-xs text-[#718079]">{hi ? "आप इसे कभी भी अपनी प्रोफ़ाइल और सेटिंग्स में बदल सकते हैं।" : "You can change this at any time in your profile and settings."}</p>
         </section> : null}

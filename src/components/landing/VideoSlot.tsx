@@ -60,7 +60,7 @@ export function VideoSlot() {
                 playsInline
                 preload="none"
                 poster={hasPoster ? `/${DIR}/${FILES.poster}` : undefined}
-                aria-label="MedAudit onboarding video"
+                aria-label="Daavios onboarding video"
               >
                 <source src={`/${DIR}/${FILES.video}`} type="video/mp4" />
                 {hasCaptions ? <track src={`/${DIR}/${FILES.captions}`} kind="captions" srcLang="en" label="English" /> : null}

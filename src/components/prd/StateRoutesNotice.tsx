@@ -6,7 +6,7 @@ import { Section } from "./ui";
 
 export function StateRoutesNotice({ state }: { state?: string }) {
   const route = (useStore().stateRoutes ?? []).find((entry) => entry.enabled && entry.state === state);
-  return <Section title="Where you can raise a complaint" hint="MedAudit does not file complaints for you. These are the official routes; you decide whether to use them.">
+  return <Section title="Where you can raise a complaint" hint="Daavios does not file complaints for you. These are the official routes; you decide whether to use them.">
     {route ? <div className="mb-4 rounded-xl border border-[#e8efeb] p-4 text-sm">
       <p className="font-semibold">{route.state}</p>
       <p className="mt-1 text-[#52635d]">{route.ceaStatus}{route.stateLaw ? ` · ${route.stateLaw}` : ""}{route.healthAuthority ? ` · ${route.healthAuthority}` : ""}</p>

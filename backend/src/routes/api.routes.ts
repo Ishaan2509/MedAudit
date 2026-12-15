@@ -268,7 +268,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     }
     // With a fee configured, accepting a case makes the expert review payable (the free automated checks still run).
     if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.payments && services.expertReviewFee > 0) {
-      await runner.runAction("setPaymentDue", [{ caseId: String(body.data.args[0]), amount: services.expertReviewFee, description: "Expert review of your bill by a MedAudit analyst" }], SYSTEM_USER, { internal: true });
+      await runner.runAction("setPaymentDue", [{ caseId: String(body.data.args[0]), amount: services.expertReviewFee, description: "Expert review of your bill by a Daavios analyst" }], SYSTEM_USER, { internal: true });
     }
     // Accepting a case at intake queues automated extraction (and, for insured cases, reading the policy documents).
     if (name === "intakeDecision" && body.data.args[1] === "Accepted" && outcome.body.ok && services.extractionMode === "ai") {
@@ -321,7 +321,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const owner = await runner.read((state) => state.cases.find((item) => item.id === caseId)?.ownerId);
     if (owner !== user.id) return void bad(res, 404, "NOT_FOUND", "Case not found");
     const caregiver = await auth.findUserByEmail(body.data.email);
-    if (!caregiver || caregiver.role !== "patient") return void bad(res, 404, "NOT_FOUND", "No MedAudit account uses this email. Ask the person to create an account first, then try again.");
+    if (!caregiver || caregiver.role !== "patient") return void bad(res, 404, "NOT_FOUND", "No Daavios account uses this email. Ask the person to create an account first, then try again.");
     const outcome = await runner.runAction("grantCaregiverAccess", [{
       caseId, caregiverId: caregiver.id, caregiverName: caregiver.name, contactHint: maskEmail(caregiver.email),
       relationship: body.data.relationship, expiresAt: body.data.expiresAt, attestation: body.data.attestation, actor: user.name, actorId: user.id,
@@ -366,7 +366,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const generatedAt = new Date().toISOString();
     const entries: Array<{ name: string; data: Buffer }> = [];
     entries.push({ name: "report.html", data: Buffer.from(renderReportHtml({ ...view, report: view.report, generatedAt }), "utf8") });
-    if (view.item.approvedLetterText) entries.push({ name: "approved-letter.txt", data: Buffer.from(`${view.item.approvedLetterText}\n\n---\nApproved by the patient on ${view.item.letterApprovedAt ?? "date not recorded"}. MedAudit does not send letters.\n`, "utf8") });
+    if (view.item.approvedLetterText) entries.push({ name: "approved-letter.txt", data: Buffer.from(`${view.item.approvedLetterText}\n\n---\nApproved by the patient on ${view.item.letterApprovedAt ?? "date not recorded"}. Daavios does not send letters.\n`, "utf8") });
     const included: Array<{ file: string; documentId: string; type?: string; sha256: string; bytes: number }> = [];
     const missing: string[] = [];
     for (const [index, document] of view.documents.entries()) {
@@ -378,9 +378,9 @@ export function apiRouter(getServices: () => Promise<Services>) {
       included.push({ file: name, documentId: document.id, type: document.evidenceType, sha256: createHash("sha256").update(stored.data).digest("hex"), bytes: stored.data.length });
     }
     entries.push({ name: "manifest.json", data: Buffer.from(JSON.stringify({ caseId, reportVersion: view.report.version, generatedAt, generatedFor: user.role, files: included, notStored: missing }, null, 2), "utf8") });
-    entries.unshift({ name: "README.txt", data: Buffer.from(`MedAudit evidence pack for case ${caseId} (report version ${view.report.version}).\n\nreport.html — the published audit report (open in a browser; print to save as PDF).\n${view.item.approvedLetterText ? "approved-letter.txt — the letter you approved. MedAudit has not sent it.\n" : ""}documents/ — your stored source documents, unchanged.\nmanifest.json — SHA-256 checksums so anyone can confirm the files were not altered.\n${missing.length ? `\nNot included (no stored file): ${missing.join(", ")}\n` : ""}\nThis pack is not legal advice and does not guarantee any outcome.\n`, "utf8") });
+    entries.unshift({ name: "README.txt", data: Buffer.from(`Daavios evidence pack for case ${caseId} (report version ${view.report.version}).\n\nreport.html — the published audit report (open in a browser; print to save as PDF).\n${view.item.approvedLetterText ? "approved-letter.txt — the letter you approved. Daavios has not sent it.\n" : ""}documents/ — your stored source documents, unchanged.\nmanifest.json — SHA-256 checksums so anyone can confirm the files were not altered.\n${missing.length ? `\nNot included (no stored file): ${missing.join(", ")}\n` : ""}\nThis pack is not legal advice and does not guarantee any outcome.\n`, "utf8") });
     await runner.runAction("recordAccessEvent", [{ caseId, action: "Evidence pack exported", detail: `${included.length} file(s) by ${user.role} ${user.id}`, actor: user.name }], user, { internal: true });
-    res.set({ "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="MedAudit-${caseId}-evidence-pack.zip"`, "Cache-Control": "private, no-store" });
+    res.set({ "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="Daavios-${caseId}-evidence-pack.zip"`, "Cache-Control": "private, no-store" });
     res.send(buildZip(entries));
   });
 

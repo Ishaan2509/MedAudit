@@ -17,12 +17,12 @@ export const FAQS: { q: string; a: string }[] = [
     a: "Hospital bills from India: final and interim inpatient bills, outpatient and day-care bills, pharmacy invoices and diagnostic bills. Itemised bills give the most useful results. Upload clear PDF, JPG or PNG files.",
   },
   {
-    q: "Does MedAudit guarantee that I will save money?",
-    a: "No. Many bills turn out to be correct, and that is a useful answer too. When something does need clarification, the outcome depends on the hospital or insurer. MedAudit does not guarantee savings, refunds or any particular result.",
+    q: "Does Daavios guarantee that I will save money?",
+    a: "No. Many bills turn out to be correct, and that is a useful answer too. When something does need clarification, the outcome depends on the hospital or insurer. Daavios does not guarantee savings, refunds or any particular result.",
   },
   {
     q: "Does a flagged charge mean the hospital made a mistake?",
-    a: "Not necessarily. A potential discrepancy is not a confirmed error. It means the documents do not fully line up yet, and there is often a reasonable explanation. MedAudit reports what the evidence shows and never accuses a hospital of wrongdoing.",
+    a: "Not necessarily. A potential discrepancy is not a confirmed error. It means the documents do not fully line up yet, and there is often a reasonable explanation. Daavios reports what the evidence shows and never accuses a hospital of wrongdoing.",
   },
   {
     q: "What documents should I provide?",
@@ -30,15 +30,15 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Is my medical information secure?",
-    a: "Protecting your information is a core priority. Your cases are visible only to you and to authorised MedAudit staff, expert review is a separate consent you control, and nothing is shared externally without your approval. See the privacy section above for details.",
+    a: "Protecting your information is a core priority. Your cases are visible only to you and to authorised Daavios staff, expert review is a separate consent you control, and nothing is shared externally without your approval. See the privacy section above for details.",
   },
   {
-    q: "Can MedAudit help with insurance deductions?",
-    a: "Yes. MedAudit helps you understand deductions and exclusions by comparing the claim decision with your policy documents, and helps you prepare clear questions for your insurer or TPA. A deduction is not assumed to be wrong; many follow policy terms.",
+    q: "Can Daavios help with insurance deductions?",
+    a: "Yes. Daavios helps you understand deductions and exclusions by comparing the claim decision with your policy documents, and helps you prepare clear questions for your insurer or TPA. A deduction is not assumed to be wrong; many follow policy terms.",
   },
   {
-    q: "Does MedAudit automatically contact hospitals or insurers?",
-    a: "No. MedAudit never contacts a hospital or insurer on its own and does not automatically submit disputes or grievances. It prepares draft letters and evidence summaries; you review them and decide whether and how to send them.",
+    q: "Does Daavios automatically contact hospitals or insurers?",
+    a: "No. Daavios never contacts a hospital or insurer on its own and does not automatically submit disputes or grievances. It prepares draft letters and evidence summaries; you review them and decide whether and how to send them.",
   },
   {
     q: "How long does an audit take?",
@@ -46,7 +46,7 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "What happens if supporting documents are missing?",
-    a: "The affected items are marked as insufficient evidence, and MedAudit tells you which records would help. Missing evidence does not prove that a service was not provided. It only means the charge cannot be verified yet.",
+    a: "The affected items are marked as insufficient evidence, and Daavios tells you which records would help. Missing evidence does not prove that a service was not provided. It only means the charge cannot be verified yet.",
   },
   {
     q: "Can I request a human review?",

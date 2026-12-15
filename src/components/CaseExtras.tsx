@@ -25,7 +25,7 @@ export function ReportDownloads({ item }: { item: AuditCase }) {
   const download = () => {
     const html = renderReportHtml({ item, report, documents, generatedAt: new Date().toISOString() });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    const link = Object.assign(document.createElement("a"), { href: url, download: `MedAudit-${item.id}-report-v${report.version}.html` });
+    const link = Object.assign(document.createElement("a"), { href: url, download: `Daavios-${item.id}-report-v${report.version}.html` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -55,7 +55,7 @@ export function CaregiverPanel({ item, isOwner, actor, actorId }: { item: AuditC
   };
   return <section className="surface p-6">
     <h2 className="flex items-center gap-2 font-semibold"><Share2 size={18}/>Caregiver access</h2>
-    <p className="mt-1 text-sm text-[#65756f]">A family member or representative with their own MedAudit account can view and act on this case only. They cannot change your consent choices or who has access. You can remove access at any time.</p>
+    <p className="mt-1 text-sm text-[#65756f]">A family member or representative with their own Daavios account can view and act on this case only. They cannot change your consent choices or who has access. You can remove access at any time.</p>
     <div className="mt-4 divide-y divide-[#edf2f0] rounded-xl border border-[#e8efeb]">
       {grants.length ? grants.map((grant) => {
         const live = !grant.revokedAt && grant.expiresAt >= today;
@@ -71,7 +71,7 @@ export function CaregiverPanel({ item, isOwner, actor, actorId }: { item: AuditC
       <label className="text-sm font-medium">Relationship to the patient<select name="relationship" required className={input}>{CAREGIVER_RELATIONSHIPS.map((relationship) => <option key={relationship}>{relationship}</option>)}</select></label>
       <label className="text-sm font-medium">Access ends on<input name="expiresAt" type="date" required min={today} className={input}/></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-3"><input name="attestation" type="checkbox" required className="mt-1"/>I am the patient, or the patient&apos;s guardian or lawful representative, and I authorise this person to access this case.</label>
-      <div className="sm:col-span-3"><button disabled={busy} className={button}>Share this case</button>{API_MODE ? <p className="mt-2 text-xs text-[#718079]">The person must already have a MedAudit account with this email (or sign in once with Google using it). {active.length} active.</p> : <p className="mt-2 text-xs text-[#80611f]">Demo: no other accounts exist here, so a demo caregiver is recorded.</p>}</div>
+      <div className="sm:col-span-3"><button disabled={busy} className={button}>Share this case</button>{API_MODE ? <p className="mt-2 text-xs text-[#718079]">The person must already have a Daavios account with this email (or sign in once with Google using it). {active.length} active.</p> : <p className="mt-2 text-xs text-[#80611f]">Demo: no other accounts exist here, so a demo caregiver is recorded.</p>}</div>
     </form> : <p className="mt-4 text-xs text-[#718079]">Only the account that created this case can change who has access.</p>}
   </section>;
 }

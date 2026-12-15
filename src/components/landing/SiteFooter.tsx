@@ -40,7 +40,7 @@ export function SiteFooter() {
           <div className="max-w-sm">
             <Logo />
             <p className="mt-4 text-sm leading-6 text-ink-muted">
-              MedAudit helps patients and caregivers in India understand hospital bills, review insurance deductions and prepare evidence-backed questions for hospitals and insurers.
+              Daavios helps patients and caregivers in India understand hospital bills, review insurance deductions and prepare evidence-backed questions for hospitals and insurers.
             </p>
             <div className="mt-5"><InstallApp /></div>
           </div>
@@ -64,10 +64,10 @@ export function SiteFooter() {
         <div className="mt-12 rounded-2xl bg-ivory p-5 text-xs leading-5 text-ink-muted">
           <p>
             <strong className="font-semibold text-ink">Medical and financial disclaimer.</strong>{" "}
-            MedAudit provides bill review and decision support only. It is not medical, legal, insurance or financial advice, and it does not replace advice from your doctor, insurer or a qualified professional. Findings describe what the available documents show; a flagged item is not proof of an error or wrongdoing. MedAudit does not guarantee savings, refunds or any outcome with a hospital or insurer, and it never contacts them on your behalf without your approval. Never delay emergency or necessary medical care to review a bill.
+            Daavios provides bill review and decision support only. It is not medical, legal, insurance or financial advice, and it does not replace advice from your doctor, insurer or a qualified professional. Findings describe what the available documents show; a flagged item is not proof of an error or wrongdoing. Daavios does not guarantee savings, refunds or any outcome with a hospital or insurer, and it never contacts them on your behalf without your approval. Never delay emergency or necessary medical care to review a bill.
           </p>
         </div>
-        <p className="mt-6 text-xs text-ink-muted">© {new Date().getFullYear()} MedAudit. Sample data shown on this site is fictional.</p>
+        <p className="mt-6 text-xs text-ink-muted">© {new Date().getFullYear()} Daavios. Sample data shown on this site is fictional.</p>
       </div>
     </footer>
   );

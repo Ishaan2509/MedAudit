@@ -47,9 +47,9 @@ export async function dispatchNotifications(services: Services): Promise<{ ok: b
     };
     if (prefs.email !== false && mailer && user.email && user.emailVerified !== false) {
       await send("email", () => mailer.send({
-        to: user.email, subject: "Update on your MedAudit case",
-        text: `Hi ${user.name.split(" ")[0]},\n\nThere is an update on your MedAudit case ${n.caseId}. Sign in to see it${base ? `:\n${link}` : "."}\n\nYou can change how we contact you in Settings.`,
-        html: `<p>Hi ${escapeHtml(user.name.split(" ")[0])},</p><p>There is an update on your MedAudit case <b>${escapeHtml(n.caseId)}</b>. Sign in to see it.</p>${base ? `<p><a href="${escapeHtml(link)}">Open your case</a></p>` : ""}<p style="color:#65756f;font-size:13px">You can change how we contact you in Settings.</p>`,
+        to: user.email, subject: "Update on your Daavios case",
+        text: `Hi ${user.name.split(" ")[0]},\n\nThere is an update on your Daavios case ${n.caseId}. Sign in to see it${base ? `:\n${link}` : "."}\n\nYou can change how we contact you in Settings.`,
+        html: `<p>Hi ${escapeHtml(user.name.split(" ")[0])},</p><p>There is an update on your Daavios case <b>${escapeHtml(n.caseId)}</b>. Sign in to see it.</p>${base ? `<p><a href="${escapeHtml(link)}">Open your case</a></p>` : ""}<p style="color:#65756f;font-size:13px">You can change how we contact you in Settings.</p>`,
       }));
     }
   }

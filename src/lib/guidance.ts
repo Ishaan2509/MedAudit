@@ -213,7 +213,7 @@ export function analystGuidance(input: GuidanceInput): Guidance {
         headline: item.status === "Action Selected"
           ? "The patient is preparing a letter. Nothing for you to do."
           : "The patient has sent their request and is waiting for the hospital or insurer. Nothing for you to do.",
-        why: "MedAudit does not contact the hospital or insurer. The patient records what they sent and what came back.", steps: [] };
+        why: "Daavios does not contact the hospital or insurer. The patient records what they sent and what came back.", steps: [] };
     case "Resolved":
       return { ...base, warnings, stage: "Resolved", owner: "none", journey: journey(ANALYST_JOURNEY, 6),
         headline: "The patient recorded an outcome. No further action is needed.", steps: [] };
@@ -385,7 +385,7 @@ export function patientGuidance(input: GuidanceInput): Guidance {
       return { ...base, warnings, stage: "Automated checks", owner: "system", journey: journey(PATIENT_JOURNEY, 3),
         headline: "Thank you — your confirmed bill lines are with our team. Nothing for you to do now.",
         why: "Our team runs the automated checks and an analyst reviews them before anything is shown to you. We will notify you when your report is ready.",
-        steps: [{ key: "run", label: "MedAudit runs the automated checks", state: "waiting" }] };
+        steps: [{ key: "run", label: "Daavios runs the automated checks", state: "waiting" }] };
     case "Expert Review":
     case "Report Pending Approval":
       return { ...base, warnings, stage: "Analyst review", owner: "none", journey: journey(PATIENT_JOURNEY, 4),
@@ -410,7 +410,7 @@ export function patientGuidance(input: GuidanceInput): Guidance {
     case "Awaiting External Response":
       return { ...base, warnings, stage: "Waiting for the hospital or insurer", owner: "patient", journey: journey(PATIENT_JOURNEY, 7),
         headline: "When the hospital or insurer replies, record their response here. When the matter is settled, record the final outcome.",
-        why: "MedAudit does not contact anyone for you; the timeline only shows what you record.",
+        why: "Daavios does not contact anyone for you; the timeline only shows what you record.",
         cta: { kind: "link", label: "Record the response / outcome", href: `/cases/${id}/outcome` },
         steps: [
           { key: "wait", label: "Wait for the hospital or insurer to reply", state: "waiting" },
@@ -452,7 +452,7 @@ function actionSelectedGuidance(input: GuidanceInput, base: Pick<Guidance, "alte
   return {
     ...base, warnings, stage: "Letter and submission", owner: "patient", journey: journey(PATIENT_JOURNEY, 6),
     headline, cta,
-    why: "MedAudit prepares drafts only. You review, approve and send them outside the platform.",
+    why: "Daavios prepares drafts only. You review, approve and send them outside the platform.",
     steps: [
       { key: "draft", label: "Save a draft letter", state: hasDraft ? "done" : "current" },
       { key: "approve", label: "Approve the letter", state: approved ? "done" : hasDraft ? "current" : "todo" },

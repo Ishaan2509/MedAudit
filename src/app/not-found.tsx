@@ -12,7 +12,7 @@ export default function NotFound() {
       <h1 className="text-3xl font-bold">We couldn&rsquo;t find that page</h1>
       <p className="mt-3">The address may have changed. These may help:</p>
       <ul className="mt-6 space-y-3">
-        <li><Link href="/" className={link}>MedAudit home</Link></li>
+        <li><Link href="/" className={link}>Daavios home</Link></li>
         <li><Link href={GUIDE.path} className={link}>{GUIDE.title}</Link></li>
         <li><Link href="/blog" className={link}>Blog</Link></li>
         <li><Link href="/login" className={link}>Sign in</Link></li>

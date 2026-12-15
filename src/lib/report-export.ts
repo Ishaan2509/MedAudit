@@ -15,7 +15,7 @@ export function renderReportHtml(input: { item: AuditCase; report: AuditReportSn
   const row = (label: string, value: unknown) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MedAudit report ${esc(item.id)} v${report.version}</title>
+<title>Daavios report ${esc(item.id)} v${report.version}</title>
 <style>
 body{font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f2a27;max-width:900px;margin:24px auto;padding:0 20px}
 h1{font-size:24px;color:#164e40;margin:0 0 4px}h2{font-size:17px;color:#164e40;margin:28px 0 8px;border-bottom:1px solid #dce9df;padding-bottom:4px}
@@ -24,7 +24,7 @@ th{width:34%;color:#56635e;font-weight:600}.muted{color:#56635e;font-size:12px}.
 .line{border:1px solid #e8efeb;border-radius:8px;padding:10px 12px;margin:10px 0}.tag{display:inline-block;background:#f0f8f4;border-radius:99px;padding:1px 10px;font-size:12px}
 @media print{body{margin:0}.noprint{display:none}}
 </style></head><body>
-<p class="muted">MedAudit · Case ${esc(item.id)} · Report version ${report.version} · Approved by ${esc(report.approvedBy)} on ${esc(report.approvedAt)}</p>
+<p class="muted">Daavios · Case ${esc(item.id)} · Report version ${report.version} · Approved by ${esc(report.approvedBy)} on ${esc(report.approvedAt)}</p>
 <h1>Medical bill audit report</h1>
 <p class="noprint muted">To save as PDF, use your browser's Print command and choose "Save as PDF".</p>
 <h2>Case summary</h2>

@@ -1,6 +1,6 @@
-# MedAudit — MVP (Next.js + Express + MongoDB)
+# Daavios — MVP (Next.js + Express + MongoDB)
 
-This repository contains the MedAudit MVP: the Next.js app (patient + internal staff areas) and an Express/MongoDB API that runs the same workflow engine on the server. It can run in two modes (below). It is an MVP: read “Known MVP limits” before using real patient data.
+This repository contains the Daavios MVP: the Next.js app (patient + internal staff areas) and an Express/MongoDB API that runs the same workflow engine on the server. It can run in two modes (below). It is an MVP: read “Known MVP limits” before using real patient data.
 
 ## What is functional today
 

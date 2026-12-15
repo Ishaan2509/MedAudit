@@ -33,8 +33,8 @@ export function Sidebar() {
   const content = (
     <>
       <Link href="/dashboard" className="flex items-center gap-3 px-3 py-2">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#164d40] text-lg font-bold text-white">M</span>
-        {!collapsed && <span className="font-serif text-xl font-bold text-[#164d40]">MedAudit</span>}
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#164d40] text-lg font-bold text-white">D</span>
+        {!collapsed && <span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span>}
       </Link>
       <nav className="mt-8 space-y-1">
         {nav.map((item) => {

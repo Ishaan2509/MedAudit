@@ -870,7 +870,7 @@ function persist() {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({version:3,...snapshot}));
   } catch {
     // Storage blocked or full: keep working in memory instead of crashing mid-action.
-    if (!persistWarned) { persistWarned = true; console.warn("MedAudit demo: browser storage is unavailable; changes will not survive a reload."); }
+    if (!persistWarned) { persistWarned = true; console.warn("Daavios demo: browser storage is unavailable; changes will not survive a reload."); }
   }
 }
 
@@ -989,7 +989,7 @@ function addCaseEvent(caseId: string, event: Omit<CaseEvent,"id"|"timestamp">) {
   snapshot = {...snapshot, cases:snapshot.cases.map((item) => item.id === caseId ? {...item,lastUpdated:dateOnly(now()),events:[{...event,id:addId("EV"),timestamp:now()},...item.events]} : item)};
 }
 
-export function runCaseAudit(caseId: string, actor = "MedAudit rules engine") {
+export function runCaseAudit(caseId: string, actor = "Daavios rules engine") {
   const item = snapshot.cases.find((entry) => entry.id === caseId);
   if (!item) return {ok:false as const,message:"Case not found"};
   if (!["Under Automated Review","Expert Review"].includes(item.status)) {
@@ -1410,7 +1410,7 @@ export function recordExternalSubmission(input:{
     documents:proof?[proof,...snapshot.documents]:snapshot.documents,
     auditLogs:[{id:addId("LOG"),title:"External submission recorded",detail:`${input.organization.trim()} · ${input.channel.trim()} · reference ${input.reference.trim()}. Delivery is user-reported and not verified.`,actor:input.actor,timestamp,type:"patient"},...snapshot.auditLogs],
   };
-  addCaseEvent(item.id,{title:"External submission recorded",detail:`User reports sending to ${input.organization.trim()} via ${input.channel.trim()} on ${input.sentAt}. Reference: ${input.reference.trim()}. Delivery is not verified by MedAudit.`,actor:input.actor,type:"patient"});
+  addCaseEvent(item.id,{title:"External submission recorded",detail:`User reports sending to ${input.organization.trim()} via ${input.channel.trim()} on ${input.sentAt}. Reference: ${input.reference.trim()}. Delivery is not verified by Daavios.`,actor:input.actor,type:"patient"});
   persist(); emit();
   return {ok:true,message:"Submission record saved"};
 }
@@ -1717,7 +1717,7 @@ export function updateCaseStatus(caseId:string,status:CaseStatus,nextAction:stri
   // The paid expert review starts only once its fee is paid or waived (PRD pricing; free when no fee is configured).
   if((status==="Expert Review"||status==="Report Pending Approval")&&item.payment?.status==="due") return {ok:false,message:"The patient has not paid the expert-review fee yet. Wait for payment, or record a waiver first."};
   snapshot={...snapshot,cases:snapshot.cases.map((entry)=>entry.id===caseId?{...entry,status,nextAction,lastUpdated:now()}:entry)};
-  addCaseEvent(caseId,{title:"Case status updated",detail:detail||`Status changed to ${status}.`,actor:"MedAudit operations",type:"manager"});
+  addCaseEvent(caseId,{title:"Case status updated",detail:detail||`Status changed to ${status}.`,actor:"Daavios operations",type:"manager"});
   persist(); emit(); return {ok:true,message:"Status updated"};
 }
 
@@ -1732,7 +1732,7 @@ export function updateCaseRouting(input:{
     ...snapshot,
     cases:snapshot.cases.map((entry)=>entry.id===item.id?{...entry,analyst,priority,lastUpdated:dateOnly(now())}:entry),
   };
-  addCaseEvent(item.id,{title:"Case routing updated",detail:`Analyst: ${analyst??"Unassigned"} · priority: ${priority??"Normal"}.`,actor:"MedAudit operations",type:"manager"});
+  addCaseEvent(item.id,{title:"Case routing updated",detail:`Analyst: ${analyst??"Unassigned"} · priority: ${priority??"Normal"}.`,actor:"Daavios operations",type:"manager"});
   persist(); emit();
   return {ok:true,message:"Case routing updated"};
 }

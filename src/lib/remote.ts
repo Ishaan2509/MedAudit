@@ -146,7 +146,7 @@ export async function resetPassword(token: string, password: string): Promise<{ 
   return { ok: reply.status === 200, message: reply.message };
 }
 
-/** Shares one case with another MedAudit account (PRD FR-004). The server looks the account up by email. */
+/** Shares one case with another Daavios account (PRD FR-004). The server looks the account up by email. */
 export async function grantCaregiverRemote(caseId: string, input: { email: string; relationship: string; expiresAt: string; attestation: boolean }): Promise<ActionResult> {
   const reply = await request<{ result: ActionResult; snapshot: StoreSnapshot }>(`/cases/${encodeURIComponent(caseId)}/caregivers`, { method: "POST", body: JSON.stringify(input) });
   if (reply.data?.snapshot) setSnapshot(reply.data.snapshot);

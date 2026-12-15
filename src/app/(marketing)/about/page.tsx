@@ -5,14 +5,14 @@ import { ORGANIZATION_ID, absoluteUrl, breadcrumbs, graph, organization, pageMet
 import Link from "next/link";
 import { InfoPage } from "@/components/landing/InfoPage";
 
-export const metadata: Metadata = pageMetadata({ title: "About", description: "Why MedAudit exists and the principles behind its evidence-backed medical bill reviews for patients in India.", path: "/about" });
+export const metadata: Metadata = pageMetadata({ title: "About", description: "Why Daavios exists and the principles behind its evidence-backed medical bill reviews for patients in India.", path: "/about" });
 
 export default function AboutPage() {
   return (
-    <InfoPage eyebrow="About" title="About MedAudit">
-      <JsonLd data={graph(organization, { "@type": "AboutPage", url: absoluteUrl("/about"), name: "About MedAudit", about: { "@id": ORGANIZATION_ID } }, breadcrumbs([{ name: "About", path: "/about" }]))} />
+    <InfoPage eyebrow="About" title="About Daavios">
+      <JsonLd data={graph(organization, { "@type": "AboutPage", url: absoluteUrl("/about"), name: "About Daavios", about: { "@id": ORGANIZATION_ID } }, breadcrumbs([{ name: "About", path: "/about" }]))} />
       <p>
-        MedAudit is an India-focused medical bill audit service. It helps patients and caregivers understand hospital bills, check charges against supporting records, make sense of insurance deductions and prepare clear, evidence-backed questions for hospitals and insurers.
+        Daavios is an India-focused medical bill audit service. It helps patients and caregivers understand hospital bills, check charges against supporting records, make sense of insurance deductions and prepare clear, evidence-backed questions for hospitals and insurers.
       </p>
       <h2>What is a medical bill audit?</h2>
       <p>
@@ -28,7 +28,7 @@ export default function AboutPage() {
         <li>No guaranteed savings, and never a reason to delay necessary medical care.</li>
       </ul>
       <p>
-        <Link href="/#how-it-works" className="font-semibold text-forest underline underline-offset-4">See how MedAudit works</Link>
+        <Link href="/#how-it-works" className="font-semibold text-forest underline underline-offset-4">See how Daavios works</Link>
       </p>
     </InfoPage>
   );

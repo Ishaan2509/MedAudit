@@ -3,7 +3,7 @@ import { blogDate, type BlogSummary } from "@/lib/blog";
 
 /** Shown when a post has no featured image. */
 export function ImageFallback({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={`grid place-items-center bg-sage-soft font-display text-4xl font-extrabold text-forest/40 ${className}`}>M</div>;
+  return <div aria-hidden="true" className={`grid place-items-center bg-sage-soft font-display text-4xl font-extrabold text-forest/40 ${className}`}>D</div>;
 }
 
 export function PostCard({ post }: { post: BlogSummary }) {

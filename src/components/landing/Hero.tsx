@@ -72,7 +72,7 @@ function HeroPreview() {
   return (
     <figure className="relative mx-auto w-full max-w-[520px] lg:ml-auto lg:mr-0" aria-labelledby="hero-preview-caption">
       <figcaption id="hero-preview-caption" className="sr-only">
-        Demonstration with fictional data: a hospital bill with five line items next to a MedAudit report showing one item verified, one duplicate charge confirmed, one item needing reconciliation and one item needing more evidence.
+        Demonstration with fictional data: a hospital bill with five line items next to a Daavios report showing one item verified, one duplicate charge confirmed, one item needing reconciliation and one item needing more evidence.
       </figcaption>
 
       {/* Bill */}
@@ -110,7 +110,7 @@ function HeroPreview() {
       {/* Report */}
       <div aria-hidden="true" className="relative -mt-10 ml-6 rounded-3xl border border-white/15 bg-[#0f3a30]/95 p-5 text-white shadow-[0_40px_90px_-30px_rgba(0,0,0,0.75)] backdrop-blur sm:-mt-24 sm:ml-auto sm:w-[78%] sm:p-6">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sage-soft">MedAudit report</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sage-soft">Daavios report</p>
           <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-sage-soft">Analyst reviewed</span>
         </div>
         <ul className="mt-4 space-y-2.5 text-[13px]">

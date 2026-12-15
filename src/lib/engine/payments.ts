@@ -1,5 +1,5 @@
 // Expert-review fee (PRD pricing; free preliminary scan, paid expert review). The server talks to the payment
-// provider; these actions only record what it confirmed. No card or bank details ever reach MedAudit.
+// provider; these actions only record what it confirmed. No card or bank details ever reach Daavios.
 import { getSnapshot, mutateStore, now, type ActionResult } from "./store-core.ts";
 
 const id = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -56,7 +56,7 @@ export function waivePayment(input: { caseId: string; reason: string; actor: str
   return { ok: true, message: "Fee waived" };
 }
 
-/** Admin: records a refund made in the provider's dashboard (MedAudit does not move money itself). */
+/** Admin: records a refund made in the provider's dashboard (Daavios does not move money itself). */
 export function recordRefund(input: { caseId: string; reference: string; actor: string }): ActionResult {
   const item = getSnapshot().cases.find((c) => c.id === input.caseId);
   if (!item?.payment || item.payment.status !== "paid") return { ok: false, message: "Only a paid fee can be refunded" };

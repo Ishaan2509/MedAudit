@@ -12,17 +12,17 @@ const ITEMS = [
   {
     icon: KeyRound,
     title: "How access is controlled",
-    body: "You sign in to see your cases. Patient accounts can see only their own cases and documents. Internal records, such as reviewer notes and reference data, are not shown to patient accounts. Internal access is limited to authorised MedAudit staff.",
+    body: "You sign in to see your cases. Patient accounts can see only their own cases and documents. Internal records, such as reviewer notes and reference data, are not shown to patient accounts. Internal access is limited to authorised Daavios staff.",
   },
   {
     icon: UserCheck,
     title: "When analysts see your documents",
-    body: "Trained MedAudit analysts may view your documents to review findings. Expert review is a separate consent that you can give or withdraw, and reviewer actions are recorded in an audit trail.",
+    body: "Trained Daavios analysts may view your documents to review findings. Expert review is a separate consent that you can give or withdraw, and reviewer actions are recorded in an audit trail.",
   },
   {
     icon: Database,
     title: "How documents are stored",
-    body: "Your documents and case records are stored in MedAudit's managed cloud database, accessed only through the MedAudit service. They are not made public.",
+    body: "Your documents and case records are stored in Daavios' managed cloud database, accessed only through the Daavios service. They are not made public.",
   },
   {
     icon: Trash2,
@@ -46,7 +46,7 @@ export function Privacy() {
             tone="light"
             eyebrow="Privacy, security and data protection"
             title="Your medical records are sensitive. We treat them that way."
-            intro="Privacy is a core part of how MedAudit is built, not an afterthought. Here is plainly how your documents are handled."
+            intro="Privacy is a core part of how Daavios is built, not an afterthought. Here is plainly how your documents are handled."
           />
           <ul className="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
             {ITEMS.map(({ icon: Icon, title, body }) => (

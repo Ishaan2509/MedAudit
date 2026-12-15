@@ -64,7 +64,7 @@ if (!!parsed.data.GOOGLE_CLIENT_ID !== !!parsed.data.GOOGLE_CLIENT_SECRET) {
   throw new Error("Invalid backend environment: set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither");
 }
 if (parsed.data.RESEND_API_KEY && !parsed.data.EMAIL_FROM) {
-  throw new Error("Invalid backend environment: EMAIL_FROM is required with RESEND_API_KEY (for example \"MedAudit <hello@yourdomain.com>\")");
+  throw new Error("Invalid backend environment: EMAIL_FROM is required with RESEND_API_KEY (for example \"Daavios <hello@yourdomain.com>\")");
 }
 if (parsed.data.EXTRACTION_MODE === "ai" && (!parsed.data.GEMINI_API_KEY || !parsed.data.GEMINI_MODEL)) {
   throw new Error("Invalid backend environment: GEMINI_API_KEY and GEMINI_MODEL are required when EXTRACTION_MODE=ai");

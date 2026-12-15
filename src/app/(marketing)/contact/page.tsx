@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { InfoPage, PlaceholderNotice } from "@/components/landing/InfoPage";
 
-export const metadata: Metadata = pageMetadata({ title: "Contact", description: "How to reach MedAudit about your medical bill review.", path: "/contact", noindex: true });
+export const metadata: Metadata = pageMetadata({ title: "Contact", description: "How to reach Daavios about your medical bill review.", path: "/contact", noindex: true });
 
 export default function ContactPage() {
   return (

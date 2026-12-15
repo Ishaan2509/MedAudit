@@ -12,7 +12,7 @@ export function HowItWorks() {
       <Container>
         <SectionHeading
           id="how-title"
-          eyebrow="How MedAudit works"
+          eyebrow="How Daavios works"
           title="From a stack of documents to a clear, evidence-backed answer."
           intro="Four steps, with you in control at each one. Nothing is shared with a hospital or insurer unless you choose to share it."
         />
