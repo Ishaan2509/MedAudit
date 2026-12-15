@@ -2,7 +2,7 @@ import express, { Router, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { COOKIE_NAME, requireJson, requireUser } from "../middleware/auth.js";
+import { COOKIE_NAME, requireJson, requireUser, sessionTokenOf } from "../middleware/auth.js";
 import { AuthError, maskEmail } from "../services/auth.js";
 import { passwordResetEmail, verificationEmail } from "../services/mailer.js";
 import { newPkce } from "../services/google.js";
@@ -38,6 +38,7 @@ const registration = credentials.extend({ name: z.string().min(2).max(100) });
 const actionBody = z.object({ args: z.array(z.unknown()).max(8) });
 const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), email: z.boolean() });
 const emailOnly = z.object({ email: z.string().min(3).max(254) });
+const switchBody = z.object({ role: z.enum(["patient", "staff", "admin"]) });
 const resetBody = z.object({ token: z.string().min(10).max(2000), password: z.string().min(1).max(200) });
 const passwordOnly = z.object({ password: z.string().min(1).max(200) });
 const translateBody = z.object({ texts: z.array(z.string().max(2_000)).min(1).max(30) });
@@ -203,7 +204,20 @@ export function apiRouter(getServices: () => Promise<Services>) {
 
   router.get("/auth/me", requireUser, async (req, res) => {
     const { auth } = await getServices();
-    res.json({ data: { user: req.user, ...(await auth.getMe(req.user!.id)), contact: await auth.contactOf(req.user!.id) } });
+    res.json({ data: { user: req.user, ...(await auth.getMe(req.user!.id, req.user!.role)), contact: await auth.contactOf(req.user!.id) } });
+  });
+
+  // One email, several roles: move to another role the account holds without signing out. The session keeps its expiry.
+  router.post("/auth/switch-role", requireUser, requireJson, async (req, res) => {
+    const body = switchBody.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "Choose a role");
+    const { auth, runner } = await getServices();
+    try {
+      const session = await auth.switchRole(sessionTokenOf(req), body.data.role);
+      setSessionCookie(res, session.token, session.expiresInSeconds);
+      if (session.user.role !== req.user!.role) await runner.runAction("recordAccessEvent", [{ action: "Role switched", detail: `${req.user!.id}: ${req.user!.role} → ${session.user.role}`, actor: session.user.name }], session.user, { internal: true }).catch(() => undefined);
+      res.json({ data: { user: session.user, ...(await auth.getMe(session.user.id, session.user.role)) } });
+    } catch (error) { if (sendAuthError(res, error)) return; throw error; }
   });
 
   // Language and notification channels are saved on the account, not in one browser (PRD FR-035, FR-036).

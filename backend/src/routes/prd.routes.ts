@@ -144,6 +144,8 @@ export function prdRouter(getServices: () => Promise<Services>) {
   router.delete("/auth/me", requireUser, async (req, res) => {
     const user = req.user!;
     if (user.role !== "patient") return void bad(res, 403, "FORBIDDEN", "Staff accounts are removed by an administrator");
+    // Deleting the account would also remove the person's staff or admin access, which only an administrator does.
+    if ((user.roles?.length ?? 1) > 1) return void bad(res, 403, "FORBIDDEN", "This account also has a staff or admin role. Ask an administrator to remove that role first.");
     if ((req.body as { confirm?: unknown } | undefined)?.confirm !== "DELETE") return void bad(res, 400, "VALIDATION", "Type DELETE to confirm");
     const services = await getServices();
     const owned = await services.runner.read((state) => state.cases.filter((item) => item.ownerId === user.id && !item.deletedAt).map((item) => ({ id: item.id, hold: !!item.legalHold })));

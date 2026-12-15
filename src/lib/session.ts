@@ -7,9 +7,12 @@ import { useSyncExternalStore } from "react";
  */
 /** "admin" manages the public blog only. */
 export type Role = "patient" | "staff" | "admin";
-/** Each role has one home area. */
+/** Each role has its own home area. */
 export const homeFor = (role: Role | undefined) => (role === "admin" ? "/admin/blog" : role === "staff" ? "/admin/dashboard" : "/dashboard");
-export type Session = { role: Role; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
+/** `role` is the role being acted as; `roles` lists every role the account holds (more than one means the person can switch). */
+export type Session = { role: Role; roles?: Role[]; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
+/** What a role is called in the interface. */
+export const ROLE_LABELS: Record<Role, string> = { patient: "Patient", staff: "Staff", admin: "Blog admin" };
 
 const KEY = "medaudit-session-v1";
 const listeners = new Set<() => void>();

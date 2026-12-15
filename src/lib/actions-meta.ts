@@ -4,7 +4,15 @@ import type { ActionName } from "./actions-local.ts";
 
 /** "admin" manages the public blog only: it has no access to cases, so no action lists it. */
 export type Role = "patient" | "staff" | "admin";
-export interface AuthUser { id: string; name: string; role: Role; /** Staff sub-role; absent = admin (accounts made before roles). */ staffRole?: import("./engine/prd-types.ts").StaffRole }
+export interface AuthUser {
+  id: string; name: string;
+  /** The role this session is acting as. Every permission check uses this one. */
+  role: Role;
+  /** Every role the account holds (the person can switch between them without signing out). Absent on internal system users. */
+  roles?: Role[];
+  /** Staff sub-role while acting as staff; absent = admin (accounts made before roles). */
+  staffRole?: import("./engine/prd-types.ts").StaffRole;
+}
 
 type Args = unknown[];
 const obj = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? value as Record<string, unknown> : {});

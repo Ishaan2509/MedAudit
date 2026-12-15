@@ -3,7 +3,7 @@
 // the browser only holds a read-only copy of what the signed-in user may see, so the existing pages keep working.
 import { EMPTY_SNAPSHOT, configureEngine, getSnapshot, setSnapshot, type ActionResult, type StoreSnapshot } from "./engine/store-core.ts";
 import { useSyncExternalStore } from "react";
-import { setSession, type Session } from "./session.ts";
+import { getSession, setSession, type Session } from "./session.ts";
 import type { BlogPost, BlogSummary } from "./blog.ts";
 import { setLanguage, type Language } from "./i18n-store.ts";
 
@@ -12,11 +12,11 @@ const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/,
 /** Largest file the server accepts. Uploads pass through a Vercel function, whose request body limit is 4.5 MB. */
 export const MAX_UPLOAD_MB = API_MODE ? 4 : 20;
 
-interface ApiUser { id: string; name: string; role: Session["role"]; staffRole?: import("./engine/prd-types.ts").StaffRole }
+interface ApiUser { id: string; name: string; role: Session["role"]; roles?: Session["role"][]; staffRole?: import("./engine/prd-types.ts").StaffRole }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
 export interface RemoteReply<T> { status: number; data?: T; message?: string; code?: string }
 
-const toSession = (user: ApiUser): Session => ({ role: user.role, name: user.name, userId: user.id, ...(user.staffRole ? { staffRole: user.staffRole } : {}) });
+const toSession = (user: ApiUser): Session => ({ role: user.role, ...(user.roles ? { roles: user.roles } : {}), name: user.name, userId: user.id, ...(user.staffRole ? { staffRole: user.staffRole } : {}) });
 
 /** Bumped on every sign-in, so a "not signed in" answer to a request sent before it cannot sign the person out again. */
 let authEpoch = 0;
@@ -72,9 +72,27 @@ export async function refreshMe(): Promise<boolean> {
 }
 
 export async function refreshRemoteState() {
-  const reply = await request<{ snapshot: StoreSnapshot }>("/state", { cache: "no-store" });
-  if (reply.status === 200 && reply.data) setSnapshot(reply.data.snapshot);
+  const epoch = authEpoch;
+  const reply = await request<{ snapshot: StoreSnapshot; user?: ApiUser }>("/state", { cache: "no-store" });
+  if (reply.status === 200 && reply.data) {
+    setSnapshot(reply.data.snapshot);
+    // The role is kept in a cookie shared by every tab: if another tab switched roles, this one follows.
+    const current = getSession();
+    if (reply.data.user && epoch === authEpoch && current && (current.role !== reply.data.user.role || current.roles?.join() !== reply.data.user.roles?.join())) setSession(toSession(reply.data.user));
+  }
   return reply.status === 200;
+}
+
+export type SwitchRoleResult = { ok: true; role: Session["role"] } | { ok: false; message: string };
+/** Moves to another role the account holds, without signing out. Reloads what that role may see. */
+export async function switchRole(role: Session["role"]): Promise<SwitchRoleResult> {
+  const reply = await request<{ user?: ApiUser } & Partial<MeReply>>("/auth/switch-role", { method: "POST", body: JSON.stringify({ role }) });
+  if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Could not switch role" };
+  authEpoch++;
+  setSession(toSession(reply.data.user));
+  if (reply.data.onboarding) applyMe({ user: reply.data.user, preferences: reply.data.preferences as Preferences, onboarding: reply.data.onboarding });
+  await refreshRemoteState();
+  return { ok: true, role: reply.data.user.role };
 }
 
 export type SignInResult = { ok: true } | { ok: false; message: string; code?: string } | { ok: false; mfa: { token: string; enrolled: boolean }; message: string };
@@ -149,7 +167,7 @@ export async function readEvidenceRemote(caseId: string): Promise<ActionResult> 
 
 export function evidencePackUrl(caseId: string) { return `${BASE}/cases/${encodeURIComponent(caseId)}/evidence-pack`; }
 
-export interface AccountSummary { id: string; name: string; role: Session["role"]; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number; staffRole?: string; mfa?: boolean }
+export interface AccountSummary { id: string; name: string; role: Session["role"]; roles?: Session["role"][]; emailHint: string; signIn: string; createdAt?: string; locked: boolean; cases: number; sharedCases: number; staffRole?: string; mfa?: boolean }
 export async function setStaffRole(userId: string, role: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/role`, { method: "PUT", body: JSON.stringify({ role }) }); return { ok: r.status === 200, message: r.status === 200 ? "Role updated" : r.message ?? "Could not change the role" }; }
 export async function resetStaffMfa(userId: string) { const r = await request(`/admin/users/${encodeURIComponent(userId)}/mfa-reset`, { method: "POST", body: "{}" }); return { ok: r.status === 200, message: r.status === 200 ? "Authenticator reset; they set it up again at next sign-in" : r.message ?? "Could not reset" }; }
 export async function listAccounts(): Promise<AccountSummary[] | undefined> {

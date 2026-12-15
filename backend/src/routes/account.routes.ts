@@ -14,7 +14,8 @@ export function accountRouter(getServices: () => Promise<Services>) {
   // The token from the password step (or a signed-in staff session, to set it up from Settings) identifies the account.
   const mfaUser = async (req: import("express").Request, token?: string) => {
     const { auth } = await getServices();
-    return auth.readMfaToken(token) ?? (req.user?.role === "staff" ? req.user.id : undefined);
+    // Any signed-in account holding a staff or admin role may set it up, whichever role it is acting as right now.
+    return auth.readMfaToken(token) ?? (req.user?.roles?.some((role) => role !== "patient") ? req.user.id : undefined);
   };
   router.post("/auth/mfa/setup", requireJson, async (req, res) => {
     const body = mfaBody.safeParse(req.body);

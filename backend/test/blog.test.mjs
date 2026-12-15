@@ -96,7 +96,7 @@ test("a provisioned admin can sign in and manage posts", async () => {
   const account = { name: "Editor", email: "editor@example.com", password: "long-enough-password" };
   await assert.rejects(services.auth.createAdmin({ ...account, password: "short" }), /12 characters/);
   await services.auth.createAdmin(account);
-  await assert.rejects(services.auth.createAdmin(account), /already exists/);
+  await assert.rejects(services.auth.createAdmin(account), /already has the admin role/);
   const signedIn = await call("/auth/login", { method: "POST", body: account });
   assert.equal(signedIn.json.data.user.role, "admin");
   assert.equal((await call("/blog/admin/posts", { cookie: signedIn.cookie })).status, 200);

@@ -12,10 +12,21 @@ export function emailKeyOf(raw: string) {
   return email;
 }
 
+/** Every role an account holds, main role first, without repeats. */
+export const rolesOf = (user: Pick<UserRecord, "role" | "roles">): Role[] => [user.role, ...(user.roles ?? []).filter((role) => role !== user.role)].filter((role, index, all) => all.indexOf(role) === index);
+/** True when the account holds any role that can see other people's data or manage the site. */
+export const holdsPrivilegedRole = (user: Pick<UserRecord, "role" | "roles">) => rolesOf(user).some((role) => role !== "patient");
+
 /** `language` stays unset until the person picks one on first sign-in. */
 export interface UserPreferences { language?: "English" | "Hindi"; email: boolean }
 export interface UserRecord {
-  id: string; name: string; role: Role;
+  id: string; name: string;
+  /** The account's main role. Other roles the same person holds are in `roles`; see rolesOf(). */
+  role: Role;
+  /** Additional roles on the same email account (the main role is not repeated here). */
+  roles?: Role[];
+  /** The role the person last switched to; their next sign-in starts there. */
+  lastRole?: Role;
   /** Lower-case; the account's sign-in identity. */
   email: string;
   /** The address with provider aliases folded together (Gmail ignores dots and "+tags"), so one mailbox is one account. */
@@ -64,7 +75,7 @@ export class MemoryUserStore implements UserStore {
 }
 
 const userSchema = new mongoose.Schema({
-  _id: String, name: String, role: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
+  _id: String, name: String, role: String, roles: [String], lastRole: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
   failedAttempts: Number, lockedUntil: Number, createdAt: Number,
   preferences: { language: String, email: Boolean },
   staffRole: String, mfa: { secret: String, enabledAt: Number, lastStep: Number },

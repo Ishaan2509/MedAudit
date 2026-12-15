@@ -5,13 +5,17 @@ import type { Services } from "../container.js";
 export const COOKIE_NAME = "medaudit_session";
 declare module "express-serve-static-core" { interface Request { user?: AuthUser } }
 
+/** The session token of a request: the cookie, or a bearer header for API clients. */
+export const sessionTokenOf = (req: Request): string | undefined => {
+  const header = req.headers.authorization;
+  const bearer = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+  return (req.cookies as Record<string, string> | undefined)?.[COOKIE_NAME] ?? bearer;
+};
+
 export function authenticate(getServices: () => Promise<Services>): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const header = req.headers.authorization;
-      const bearer = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
-      const token = (req.cookies as Record<string, string> | undefined)?.[COOKIE_NAME] ?? bearer;
-      req.user = await (await getServices()).auth.verify(token);
+      req.user = await (await getServices()).auth.verify(sessionTokenOf(req));
       next();
     } catch (error) { next(error); }
   };
