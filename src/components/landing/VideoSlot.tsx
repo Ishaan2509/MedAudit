@@ -8,15 +8,15 @@ import { Container, SectionHeading } from "./ui";
  *
  * Drop the rendered files into public/onboarding/ with these names and the next build swaps the
  * "coming soon" frame for the player automatically, no code change needed:
- *   medaudit-onboarding.mp4          (required)
- *   medaudit-onboarding-poster.jpg   (optional, first frame shown before play)
- *   medaudit-onboarding.en.vtt       (optional, English captions)
+ *   daavios-onboarding.mp4          (required)
+ *   daavios-onboarding-poster.jpg   (optional, first frame shown before play)
+ *   daavios-onboarding.en.vtt       (optional, English captions)
  */
 const DIR = "onboarding";
 const FILES = {
-  video: "medaudit-onboarding.mp4",
-  poster: "medaudit-onboarding-poster.jpg",
-  captions: "medaudit-onboarding.en.vtt",
+  video: "daavios-onboarding.mp4",
+  poster: "daavios-onboarding-poster.jpg",
+  captions: "daavios-onboarding.en.vtt",
 } as const;
 
 function publicFileExists(name: string) {

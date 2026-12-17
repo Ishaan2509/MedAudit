@@ -22,10 +22,10 @@ const video = {
   "@type": "VideoObject",
   name: "How Daavios checks a hospital bill",
   description: "A short walkthrough with a fictional patient, from uploading a hospital bill to reviewing the findings and drafting a letter.",
-  thumbnailUrl: absoluteUrl("/onboarding/medaudit-onboarding-poster.jpg"),
-  contentUrl: absoluteUrl("/onboarding/medaudit-onboarding.mp4"),
-  uploadDate: "2026-12-11T01:41:44+05:30",
-  duration: "PT2M35S",
+  thumbnailUrl: absoluteUrl("/onboarding/daavios-onboarding-poster.jpg"),
+  contentUrl: absoluteUrl("/onboarding/daavios-onboarding.mp4"),
+  uploadDate: "2026-12-17T22:09:11+05:30",
+  duration: "PT2M34S",
   inLanguage: "en-IN",
 };
 
