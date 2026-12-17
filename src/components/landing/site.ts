@@ -1,5 +1,5 @@
 /** Shared constants for the public marketing site. */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.medaudit.cv").replace(/\/+$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.daavios.cv").replace(/\/+$/, "");
 
 /** Existing app routes the marketing site links into. Registration is the "create account" mode of /login. */
 export const ROUTES = {

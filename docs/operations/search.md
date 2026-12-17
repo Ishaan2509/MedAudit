@@ -10,7 +10,7 @@
 | Signed-in and placeholder pages | `noindex` in their layouts and pages |
 
 ## Outside the code (needed for any of this to show results)
-1. The public address is `https://www.medaudit.cv` (the default in `src/components/landing/site.ts`; `NEXT_PUBLIC_SITE_URL` overrides it). `medaudit.cv` redirects to it.
+1. The public address is `https://www.daavios.cv` (the default in `src/components/landing/site.ts`; `NEXT_PUBLIC_SITE_URL` overrides it). `daavios.cv` redirects to it.
 2. Verify the site in Google Search Console and Bing Webmaster Tools (`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_BING_SITE_VERIFICATION`), then submit `/sitemap.xml`.
 3. Publish blog articles that each answer one real question; name a qualified reviewer where you can.
 4. Publish real contact details and Terms, then remove their `noindex` and add them to the sitemap.

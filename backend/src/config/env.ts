@@ -23,7 +23,7 @@ const envSchema = z.object({
   /** "Sign in with Google": both values come from a Google Cloud OAuth client (type "Web application"). */
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
-  /** Public address of the app, e.g. https://medaudit12.vercel.app. Google's redirect URI is APP_URL/api/v1/auth/google/callback. */
+  /** Public address of the app, e.g. https://www.daavios.cv. Google's redirect URI is APP_URL/api/v1/auth/google/callback. */
   APP_URL: z.preprocess((value) => (value === "" ? undefined : value), z.string().url().optional()),
   /** Resend (https://resend.com) sends the verification and password-reset emails. EMAIL_FROM must use a domain verified in Resend. */
   RESEND_API_KEY: z.string().optional(),
