@@ -12,11 +12,11 @@ const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/,
 /** Largest file the server accepts. Uploads pass through a Vercel function, whose request body limit is 4.5 MB. */
 export const MAX_UPLOAD_MB = API_MODE ? 4 : 20;
 
-interface ApiUser { id: string; name: string; role: Session["role"]; roles?: Session["role"][]; staffRole?: import("./engine/prd-types.ts").StaffRole }
+interface ApiUser { id: string; name: string; role: Session["role"]; roles?: Session["role"][]; staffRole?: import("./engine/prd-types.ts").StaffRole; adminRole?: import("./cms/schema.ts").AdminRole }
 interface Envelope<T> { data?: T; error?: { code?: string; message?: string } }
 export interface RemoteReply<T> { status: number; data?: T; message?: string; code?: string }
 
-const toSession = (user: ApiUser): Session => ({ role: user.role, ...(user.roles ? { roles: user.roles } : {}), name: user.name, userId: user.id, ...(user.staffRole ? { staffRole: user.staffRole } : {}) });
+const toSession = (user: ApiUser): Session => ({ role: user.role, ...(user.roles ? { roles: user.roles } : {}), name: user.name, userId: user.id, ...(user.staffRole ? { staffRole: user.staffRole } : {}), ...(user.adminRole ? { adminRole: user.adminRole } : {}) });
 
 /** Bumped on every sign-in, so a "not signed in" answer to a request sent before it cannot sign the person out again. */
 let authEpoch = 0;

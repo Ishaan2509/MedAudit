@@ -83,6 +83,11 @@ export class BlogService {
 
   async remove(id: string) { const post = await this.get(id); await this.store.remove(id); return post; }
 
+  async listImages() { return (await this.store.listImages()).map((image) => ({ ...image, url: `/api/v1/blog/images/${image.id}` })); }
+  async removeImage(id: string) { await this.store.removeImage(id); }
+  /** Titles of the posts that show a picture. */
+  async references(url: string) { return (await this.store.list()).filter((post) => post.image === url || JSON.stringify(post.content).includes(url)).map((post) => `Blog: ${post.title}`); }
+
   async addImage(data: unknown): Promise<string> {
     if (!Buffer.isBuffer(data) || !data.length) throw new BlogError(400, "Choose an image file");
     if (data.length > BLOG_LIMITS.imageBytes) throw new BlogError(413, "Images must be 3 MB or smaller");

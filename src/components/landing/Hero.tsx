@@ -1,9 +1,10 @@
+import type { Content } from "@/lib/cms/schema";
 import { CheckCircle2, CircleDashed, FileText, Paperclip, TriangleAlert } from "lucide-react";
 import { Container, DemoLabel, PrimaryButton, SecondaryButton } from "./ui";
 import { HeroVisual } from "./three/HeroVisual";
 import { ROUTES } from "./site";
 
-export function Hero() {
+export function Hero({ c }: { c: Content }) {
   return (
     <section
       aria-labelledby="hero-title"
@@ -22,25 +23,25 @@ export function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7fe6c2] opacity-60 motion-reduce:animate-none" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#7fe6c2]" />
             </span>
-            Medical bill audit for patients in India
+            {c.heroBadge}
           </p>
           <h1 id="hero-title" className="hero-in mt-6 text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.025em] sm:text-[3.4rem] lg:text-[4rem]" style={{ "--d": "80ms" } as React.CSSProperties}>
-            Your medical bill deserves a{" "}
-            <span className="bg-gradient-to-r from-[#9fe3c6] via-[#d6f3e6] to-[#9fe3c6] bg-clip-text text-transparent">second look.</span>
+            {c.heroTitle}{" "}
+            <span className="bg-gradient-to-r from-[#9fe3c6] via-[#d6f3e6] to-[#9fe3c6] bg-clip-text text-transparent">{c.heroHighlight}</span>
           </h1>
           <p className="hero-in mt-6 max-w-xl text-lg leading-8 text-[#c9dcd2]" style={{ "--d": "160ms" } as React.CSSProperties}>
-            Understand hospital charges, identify potential billing discrepancies, and get evidence-backed guidance on what to do next.
+            {c.heroIntro}
           </p>
           <div className="hero-in mt-9 flex flex-col gap-3 sm:flex-row" style={{ "--d": "240ms" } as React.CSSProperties}>
             <PrimaryButton href={ROUTES.signup} tone="light" className="shadow-[0_10px_40px_-8px_rgba(127,230,194,0.55)]">
-              Review My Medical Bill
+              {c.heroPrimary}
             </PrimaryButton>
             <SecondaryButton href="/#how-it-works" tone="light" className="backdrop-blur-sm">
-              See How It Works
+              {c.heroSecondary}
             </SecondaryButton>
           </div>
           <ul className="hero-in mt-10 grid max-w-xl gap-3 text-sm text-[#b9cfc5] sm:grid-cols-3" style={{ "--d": "320ms" } as React.CSSProperties}>
-            {["Every flag shows its evidence", "Human review for complex cases", "You decide what gets sent"].map((point) => (
+            {(c.heroPoints as string[]).map((point) => (
               <li key={point} className="flex items-start gap-2">
                 <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[#7fe6c2]" aria-hidden="true" />
                 {point}

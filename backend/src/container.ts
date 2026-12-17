@@ -18,11 +18,14 @@ import { DEMO_REFERENCE_DATASETS, DEMO_REFERENCE_ENTRIES } from "../../src/lib/e
 
 import { MemoryBlogStore, MongoBlogStore } from "./store/blog-store.js";
 import { BlogService } from "./services/blog.js";
+import { MemoryCmsStore, MongoCmsStore } from "./store/cms-store.js";
+import { CmsService } from "./services/cms.js";
+import { scanUpload } from "./services/upload-scan.js";
 
 /** Actions that read reference entries through the engine's synchronous lookup. */
 const REFERENCE_ACTIONS = new Set(["runCaseAudit", "setLineReferenceMatch"]);
 
-export interface Services { blog: BlogService; payments?: PaymentProvider; expertReviewFee: number; deliveries: DeliveryLog; jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
+export interface Services { cms: CmsService; blog: BlogService; payments?: PaymentProvider; expertReviewFee: number; deliveries: DeliveryLog; jobs: JobQueue; classifier?: DocumentClassifier; policyReader?: PolicyReader; references: ReferenceStore; referenceCache: ReferenceCache; runner: EngineRunner; auth: AuthService; files: FileStore; state: StateStore; users: UserStore; google?: GoogleClient; mailer?: Mailer; extractor?: BillExtractor; reader?: SupportingReader; translator?: Translator; extractionMode: "demo" | "ai" | "manual" }
 
 export interface BuildOptions {
   store?: "memory" | "mongo"; seedDemoData?: boolean; maxUploadBytes?: number;
@@ -56,7 +59,8 @@ export function buildServices(options: BuildOptions = {}): Services {
   const payments = options.payments === undefined ? (env.razorpay ? new RazorpayClient(env.razorpay.keyId, env.razorpay.keySecret, env.razorpay.webhookSecret) : undefined) : options.payments ?? undefined;
   const expertReviewFee = payments ? (options.expertReviewFee ?? env.razorpay?.feeInr ?? 0) : 0;
   const blog = new BlogService(kind === "memory" ? new MemoryBlogStore() : new MongoBlogStore());
-  const services: Services = { blog, payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
+  const cms = new CmsService(kind === "memory" ? new MemoryCmsStore() : new MongoCmsStore(), files, scanUpload);
+  const services: Services = { cms, blog, payments, expertReviewFee, deliveries, jobs, classifier, policyReader, references, referenceCache, runner, auth: new AuthService(users, env.jwtSecret, { emailEnabled: !!mailer }), files, state, users, google, mailer, extractor, reader, translator, extractionMode };
   registerJobHandlers(services);
   jobs.register("dispatch-notifications", () => dispatchNotifications(services));
   return services;

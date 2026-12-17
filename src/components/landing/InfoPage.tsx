@@ -1,6 +1,6 @@
 import { Container, Eyebrow } from "./ui";
 
-/** Simple text page used for About, Contact and the placeholder legal pages. */
+/** Simple text page used for the legal pages and the guide. */
 export function InfoPage({ eyebrow, title, children }: { eyebrow: string; title: string; children: React.ReactNode }) {
   return (
     <Container className="py-16 sm:py-24">
@@ -11,8 +11,4 @@ export function InfoPage({ eyebrow, title, children }: { eyebrow: string; title:
       </article>
     </Container>
   );
-}
-
-export function PlaceholderNotice({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl border border-dashed border-forest/30 bg-white p-5 text-sm leading-6 text-ink">{children}</p>;
 }

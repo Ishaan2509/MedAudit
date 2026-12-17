@@ -5,14 +5,14 @@ import { useSyncExternalStore } from "react";
  * who is acting, instead of hard-coded names. It is NOT security: real authentication (passwords, Google sign-in,
  * server-side authorization) belongs to the backend and must replace this before any real use.
  */
-/** "admin" manages the public blog only. */
+/** "admin" manages the public website only. */
 export type Role = "patient" | "staff" | "admin";
 /** Each role has its own home area. */
-export const homeFor = (role: Role | undefined) => (role === "admin" ? "/admin/blog" : role === "staff" ? "/admin/dashboard" : "/dashboard");
+export const homeFor = (role: Role | undefined) => (role === "admin" ? "/admin/site" : role === "staff" ? "/admin/dashboard" : "/dashboard");
 /** `role` is the role being acted as; `roles` lists every role the account holds (more than one means the person can switch). */
-export type Session = { role: Role; roles?: Role[]; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole };
+export type Session = { role: Role; roles?: Role[]; name: string; userId: string; staffRole?: import("./engine/prd-types.ts").StaffRole; adminRole?: import("./cms/schema.ts").AdminRole };
 /** What a role is called in the interface. */
-export const ROLE_LABELS: Record<Role, string> = { patient: "Patient", staff: "Staff", admin: "Blog admin" };
+export const ROLE_LABELS: Record<Role, string> = { patient: "Patient", staff: "Staff", admin: "Website admin" };
 
 const KEY = "medaudit-session-v1";
 const listeners = new Set<() => void>();

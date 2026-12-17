@@ -1,3 +1,4 @@
+import type { Content } from "@/lib/cms/schema";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Clapperboard, Play } from "lucide-react";
@@ -27,10 +28,21 @@ function publicFileExists(name: string) {
   }
 }
 
-export function VideoSlot() {
-  const hasVideo = publicFileExists(FILES.video);
-  const hasPoster = publicFileExists(FILES.poster);
-  const hasCaptions = publicFileExists(FILES.captions);
+/** YouTube and Vimeo links play in their own player; anything else is treated as a video file. */
+function embedUrl(url: string) {
+  const youtube = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/);
+  if (youtube) return `https://www.youtube-nocookie.com/embed/${youtube[1]}`;
+  const vimeo = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}` : undefined;
+}
+
+export function VideoSlot({ c }: { c: Content }) {
+  const custom: string = c.videoUrl;
+  const embed = custom ? embedUrl(custom) : undefined;
+  const hasVideo = !!custom || publicFileExists(FILES.video);
+  const source = custom || `/${DIR}/${FILES.video}`;
+  const poster = c.videoPoster || (!custom && publicFileExists(FILES.poster) ? `/${DIR}/${FILES.poster}` : undefined);
+  const hasCaptions = !custom && publicFileExists(FILES.captions);
 
   return (
     <section id="watch" aria-labelledby="watch-title" className="cinema-band relative overflow-hidden py-20 text-white sm:py-28">
@@ -39,9 +51,9 @@ export function VideoSlot() {
         <SectionHeading
           id="watch-title"
           tone="light"
-          eyebrow="Watch how it works"
-          title="Follow one hospital bill from upload to answers."
-          intro="A short walkthrough with an illustrative patient. All names, bills and amounts shown are fictional."
+          eyebrow={c.videoEyebrow}
+          title={c.videoTitle}
+          intro={c.videoIntro}
           align="center"
         />
 
@@ -49,7 +61,9 @@ export function VideoSlot() {
           {/* Soft light spill behind the frame. */}
           <div aria-hidden="true" className="pointer-events-none absolute -inset-x-10 -inset-y-8 bg-[radial-gradient(50%_50%_at_50%_50%,rgba(127,230,194,0.22),transparent_70%)] blur-2xl" />
           <div className="relative bg-gradient-to-b from-white/20 to-white/[0.04] p-px shadow-[0_60px_120px_-40px_rgba(0,0,0,0.8)]">
-            {hasVideo ? (
+            {embed ? (
+              <iframe className="aspect-video w-full bg-[#071b16]" src={embed} title={c.videoTitle || "Video"} loading="lazy" allow="fullscreen; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
+            ) : hasVideo ? (
               // Captions: the narration is burned into the picture, and the .vtt track below is added when present.
               // eslint-disable-next-line jsx-a11y/media-has-caption
               <video
@@ -59,12 +73,12 @@ export function VideoSlot() {
                 controls
                 playsInline
                 preload="none"
-                poster={hasPoster ? `/${DIR}/${FILES.poster}` : undefined}
+                poster={poster}
                 aria-label="Daavios onboarding video"
               >
-                <source src={`/${DIR}/${FILES.video}`} type="video/mp4" />
+                <source src={source} />
                 {hasCaptions ? <track src={`/${DIR}/${FILES.captions}`} kind="captions" srcLang="en" label="English" /> : null}
-                <a href={`/${DIR}/${FILES.video}`}>Download the video</a>
+                <a href={source}>Download the video</a>
               </video>
             ) : (
               <ComingSoon />

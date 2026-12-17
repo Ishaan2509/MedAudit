@@ -33,7 +33,7 @@ export interface BlogPost {
 /** A post without its body, for lists and cards. */
 export type BlogSummary = Omit<BlogPost, "content"> & { minutes: number };
 
-export const BLOG_CATEGORIES = ["Understanding your bill", "Insurance and claims", "Patient rights", "Financial help", "Daavios updates"];
+export const BLOG_CATEGORIES = ["Understanding your bill", "Insurance and claims", "Patient rights", "Financial help", "Industry updates", "Company news", "Daavios updates"];
 export const BLOG_LIMITS = { title: 160, category: 60, excerpt: 300, alt: 200, nodes: 4000, text: 100_000, imageBytes: 3 * 1024 * 1024 };
 export const EMPTY_DOC: BlogNode = { type: "doc", content: [{ type: "paragraph" }] };
 

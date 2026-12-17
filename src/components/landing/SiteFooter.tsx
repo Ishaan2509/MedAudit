@@ -1,3 +1,4 @@
+import type { Content } from "@/lib/cms/schema";
 import { InstallApp } from "@/components/pwa/InstallApp";
 import Link from "next/link";
 import { Logo } from "./Logo";
@@ -7,20 +8,22 @@ const COLUMNS = [
   {
     title: "Product",
     links: [
+      { href: "/services", label: "Services and pricing" },
       { href: "/#how-it-works", label: "How It Works" },
-      { href: "/#features", label: "Features" },
       { href: "/#sample-report", label: "Sample Report" },
-      { href: "/#faqs", label: "FAQs" },
+      { href: "/faqs", label: "FAQs" },
       { href: "/guides/check-hospital-bill", label: "Bill checking guide" },
     ],
   },
   {
     title: "Company",
     links: [
-      { href: "/about", label: "About" },
-      { href: "/blog", label: "Blog" },
+      { href: "/about", label: "About us" },
+      { href: "/blog", label: "Blog and insights" },
+      { href: "/partners", label: "Clients and partners" },
+      { href: "/testimonials", label: "Testimonials" },
+      { href: "/careers", label: "Careers" },
       { href: "/contact", label: "Contact" },
-      { href: ROUTES.login, label: "Login" },
     ],
   },
   {
@@ -28,11 +31,15 @@ const COLUMNS = [
     links: [
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Service" },
+      { href: ROUTES.login, label: "Login" },
     ],
   },
 ] as const;
 
-export function SiteFooter() {
+const SOCIAL = [["linkedin", "LinkedIn"], ["twitter", "X"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"]] as const;
+
+export function SiteFooter({ site }: { site: Content }) {
+  const social = SOCIAL.filter(([key]) => site[key]);
   return (
     <footer className="border-t border-forest/10 bg-white">
       <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
@@ -40,8 +47,14 @@ export function SiteFooter() {
           <div className="max-w-sm">
             <Logo />
             <p className="mt-4 text-sm leading-6 text-ink-muted">
-              Daavios helps patients and caregivers in India understand hospital bills, review insurance deductions and prepare evidence-backed questions for hospitals and insurers.
+              {site.footerAbout}
             </p>
+            <address className="mt-4 space-y-1 text-sm not-italic leading-6 text-ink-muted">
+              {site.email ? <a href={`mailto:${site.email}`} className="block hover:text-forest">{site.email}</a> : null}
+              {site.phone ? <a href={`tel:${String(site.phone).replace(/[^+\d]/g, "")}`} className="block hover:text-forest">{site.phone}</a> : null}
+              {site.address ? <span className="block whitespace-pre-line">{site.address}</span> : null}
+            </address>
+            {social.length ? <ul className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-forest">{social.map(([key, label]) => <li key={key}><a href={site[key]} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{label}</a></li>)}</ul> : null}
             <div className="mt-5"><InstallApp /></div>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
@@ -64,7 +77,7 @@ export function SiteFooter() {
         <div className="mt-12 rounded-2xl bg-ivory p-5 text-xs leading-5 text-ink-muted">
           <p>
             <strong className="font-semibold text-ink">Medical and financial disclaimer.</strong>{" "}
-            Daavios provides bill review and decision support only. It is not medical, legal, insurance or financial advice, and it does not replace advice from your doctor, insurer or a qualified professional. Findings describe what the available documents show; a flagged item is not proof of an error or wrongdoing. Daavios does not guarantee savings, refunds or any outcome with a hospital or insurer, and it never contacts them on your behalf without your approval. Never delay emergency or necessary medical care to review a bill.
+            {site.disclaimer}
           </p>
         </div>
         <p className="mt-6 text-xs text-ink-muted">© {new Date().getFullYear()} Daavios. Sample data shown on this site is fictional.</p>

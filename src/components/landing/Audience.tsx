@@ -1,47 +1,29 @@
+import type { Content } from "@/lib/cms/schema";
 import { HeartHandshake, ReceiptText, Umbrella } from "lucide-react";
 import { Container, SectionHeading } from "./ui";
 
-const AUDIENCES = [
-  {
-    icon: ReceiptText,
-    title: "Patients",
-    body: "Understand your hospital bill line by line and see which items, if any, need clarification before you pay or settle.",
-    points: ["Plain-language explanations", "Items to ask about", "Your own case dashboard"],
-  },
-  {
-    icon: HeartHandshake,
-    title: "Caregivers",
-    body: "Help a parent, partner or relative review medical expenses and keep their supporting documents organised in one place.",
-    points: ["Review on a family member's behalf", "All documents in one case", "Clear progress at every step"],
-  },
-  {
-    icon: Umbrella,
-    title: "Insurance users",
-    body: "Understand why parts of a claim were deducted and prepare evidence-backed questions for your insurer or TPA.",
-    points: ["Deductions explained", "Policy wording compared", "Questions ready to send"],
-  },
-] as const;
+const ICONS = [ReceiptText, HeartHandshake, Umbrella];
 
-export function Audience() {
+export function Audience({ c }: { c: Content }) {
   return (
     <section id="for-patients" aria-labelledby="audience-title" className="bg-white py-20 sm:py-24">
       <Container>
         <SectionHeading
           id="audience-title"
-          eyebrow="Who Daavios is for"
-          title="Built for the people who actually receive the bill."
+          eyebrow={c.audienceEyebrow}
+          title={c.audienceTitle}
           align="center"
         />
         <ul className="mt-12 grid gap-5 md:grid-cols-3">
-          {AUDIENCES.map(({ icon: Icon, title, body, points }, index) => (
+          {(c.audiences as Content[]).map(({ title, body, points }, index) => { const Icon = ICONS[index % 3]; return (
             <li key={title} className="reveal flex flex-col rounded-3xl border border-forest/10 bg-ivory p-7">
-              <Illustration index={index}>
+              <Illustration index={index % 3}>
                 <Icon size={28} aria-hidden="true" />
               </Illustration>
               <h3 className="mt-6 text-xl font-bold text-ink">{title}</h3>
               <p className="mt-2 leading-7 text-ink-muted">{body}</p>
               <ul className="mt-5 space-y-2 border-t border-forest/10 pt-5 text-sm text-ink">
-                {points.map((point) => (
+                {(points as string[]).map((point) => (
                   <li key={point} className="flex items-center gap-2">
                     <span className="h-1.5 w-1.5 rounded-full bg-teal" aria-hidden="true" />
                     {point}
@@ -49,7 +31,7 @@ export function Audience() {
                 ))}
               </ul>
             </li>
-          ))}
+          ); })}
         </ul>
       </Container>
     </section>

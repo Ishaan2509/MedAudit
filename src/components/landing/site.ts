@@ -8,15 +8,16 @@ export const ROUTES = {
 } as const;
 
 export const NAV_LINKS = [
-  { href: "/#how-it-works", label: "How It Works" },
-  { href: "/#features", label: "Features" },
-  { href: "/#for-patients", label: "For Patients" },
-  { href: "/#faqs", label: "FAQs" },
+  { href: "/", label: "Home" },
+  { href: "/about", label: "About" },
+  { href: "/services", label: "Services" },
   { href: "/blog", label: "Blog" },
+  { href: "/partners", label: "Partners" },
+  { href: "/testimonials", label: "Testimonials" },
+  { href: "/careers", label: "Careers" },
+  { href: "/faqs", label: "FAQs" },
+  { href: "/contact", label: "Contact" },
 ] as const;
 
 /** Where people send privacy requests. Set NEXT_PUBLIC_PRIVACY_EMAIL (a real, monitored address) before launch; nothing is invented here. */
 export const PRIVACY_EMAIL = process.env.NEXT_PUBLIC_PRIVACY_EMAIL?.trim() || undefined;
-/** Shown at the top of the policy. Change it, and the version, whenever the policy text changes. */
-export const PRIVACY_UPDATED = "9 December 2026";
-export const PRIVACY_VERSION = "1.0";

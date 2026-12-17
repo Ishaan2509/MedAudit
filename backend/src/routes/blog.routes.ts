@@ -1,15 +1,11 @@
 import express, { Router, type RequestHandler, type Response } from "express";
 import { BLOG_LIMITS } from "../../../src/lib/blog.ts";
 import type { Services } from "../container.js";
-import { requireJson, requireUser } from "../middleware/auth.js";
+import { requireJson } from "../middleware/auth.js";
 import { BlogError, type PostInput } from "../services/blog.js";
+import { requirePermission } from "./cms.routes.js";
 import { bad } from "./http.js";
 
-const requireAdmin: RequestHandler = (req, res, next) => {
-  if (req.user?.role !== "admin") return void bad(res, 403, "FORBIDDEN", "Only blog administrators can manage posts");
-  res.set("Cache-Control", "no-store");
-  next();
-};
 const sendBlogError = (res: Response, error: unknown) => {
   if (!(error instanceof BlogError)) throw error;
   bad(res, error.status, "BLOG", error.message);
@@ -17,7 +13,9 @@ const sendBlogError = (res: Response, error: unknown) => {
 
 export function blogRouter(getServices: () => Promise<Services>) {
   const router = Router();
-  const admin = [requireUser, requireAdmin];
+  const admin = requirePermission("blog");
+  // Pictures are also used by the website pages, so content editors upload through here too.
+  const uploader = requirePermission("media");
   const audit = async (title: string, detail: string, actor: string) => {
     const { runner } = await getServices();
     await runner.runAction("recordAccessEvent", [{ action: title, detail, actor }], { id: "system", name: actor, role: "staff" }, { internal: true });
@@ -53,7 +51,7 @@ export function blogRouter(getServices: () => Promise<Services>) {
       res.json({ data: { ok: true } });
     } catch (error) { sendBlogError(res, error); }
   });
-  router.put("/admin/images", ...admin, express.raw({ type: "image/*", limit: BLOG_LIMITS.imageBytes + 1024 }), async (req, res) => {
+  router.put("/admin/images", ...uploader, express.raw({ type: "image/*", limit: BLOG_LIMITS.imageBytes + 1024 }), async (req, res) => {
     try { res.status(201).json({ data: { url: await (await getServices()).blog.addImage(req.body) } }); }
     catch (error) { sendBlogError(res, error); }
   });

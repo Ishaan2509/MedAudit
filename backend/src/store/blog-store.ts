@@ -16,6 +16,9 @@ export interface BlogStore {
   remove(id: string): Promise<void>;
   putImage(image: BlogImage): Promise<void>;
   getImage(id: string): Promise<BlogImage | undefined>;
+  /** Newest first, without the picture bytes. */
+  listImages(): Promise<Array<Omit<BlogImage, "data">>>;
+  removeImage(id: string): Promise<void>;
 }
 
 export class MemoryBlogStore implements BlogStore {
@@ -30,6 +33,8 @@ export class MemoryBlogStore implements BlogStore {
   async remove(id: string) { this.posts.delete(id); }
   async putImage(image: BlogImage) { this.images.set(image.id, image); }
   async getImage(id: string) { return this.images.get(id); }
+  async listImages() { return [...this.images.values()].map(({ data: _, ...image }) => image).reverse(); }
+  async removeImage(id: string) { this.images.delete(id); }
 }
 
 const postSchema = new mongoose.Schema({
@@ -75,4 +80,6 @@ export class MongoBlogStore implements BlogStore {
     const doc = await ImageModel.findById(id);
     return doc ? { id, mime: doc.get("mime") as string, data: Buffer.from(doc.get("data") as Buffer), createdAt: doc.get("createdAt") as string } : undefined;
   }
+  async listImages() { return (await ImageModel.find({}, { data: 0 }).sort({ createdAt: -1 }).limit(500).lean() as Array<{ _id: string; mime: string; createdAt: string }>).map(({ _id, mime, createdAt }) => ({ id: String(_id), mime, createdAt })); }
+  async removeImage(id: string) { await ImageModel.deleteOne({ _id: id }); }
 }

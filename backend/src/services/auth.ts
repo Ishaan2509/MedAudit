@@ -6,6 +6,7 @@ import { emailKeyOf, holdsPrivilegedRole, rolesOf, type UserPreferences, type Us
 import type { GoogleProfile } from "./google.js";
 import { newTotpSecret, openSecret, otpauthUrl, sealSecret, verifyTotp } from "./totp.js";
 import type { StaffRole } from "../../../src/lib/engine/prd-types.ts";
+import type { AdminRole } from "../../../src/lib/cms/schema.ts";
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -37,7 +38,7 @@ const activeRoleOf = (u: UserRecord, wanted?: Role): Role => {
 };
 const publicUser = (u: UserRecord, wanted?: Role): AuthUser => {
   const role = activeRoleOf(u, wanted);
-  return { id: u.id, name: u.name, role, roles: rolesOf(u), ...(role === "staff" ? { staffRole: u.staffRole ?? "admin" } : {}) };
+  return { id: u.id, name: u.name, role, roles: rolesOf(u), ...(role === "staff" ? { staffRole: u.staffRole ?? "admin" } : {}), ...(role === "admin" ? { adminRole: u.adminRole ?? "super" } : {}) };
 };
 const keyOf = (u: UserRecord) => u.emailKey ?? emailKeyOf(u.email);
 const fingerprint = (hash: string | undefined) => createHash("sha256").update(hash ?? "").digest("hex").slice(0, 16);
@@ -320,6 +321,36 @@ export class AuthService {
   }
   async deleteAccount(userId: string) { await this.users.remove(userId); }
 
+  // ── website admins (managed from the admin panel by a super admin) ──
+  async listAdmins() {
+    return (await this.users.list()).filter((user) => rolesOf(user).includes("admin"))
+      .map((user) => ({ id: user.id, name: user.name, email: user.email, adminRole: user.adminRole ?? "super", mfa: !!user.mfa?.enabledAt, createdAt: user.createdAt }));
+  }
+  /**
+   * A new email gets a new account with the password given. An email that already has an account is only given access
+   * when `existing` says so, and keeps its own password: whoever registered it is the one who gains access.
+   */
+  async addAdmin(input: { email: string; name?: string; password?: string; adminRole: AdminRole; existing?: boolean }) {
+    const email = normaliseEmail(input.email);
+    const found = isEmail(email) ? await this.users.findByEmail(emailKeyOf(email)) : undefined;
+    if (found && !input.existing) throw new AuthError(409, "An account with this email already exists. Tick “use the existing account” if it belongs to this person.");
+    if (!found && input.existing) throw new AuthError(404, "No account uses this email");
+    const user = await this.createAdmin(found ? { email } : { email, name: input.name, password: input.password });
+    await this.users.update(user.id, { adminRole: input.adminRole });
+  }
+  private async admin(userId: string) {
+    const user = await this.users.findById(userId);
+    if (!user || !rolesOf(user).includes("admin")) throw new AuthError(404, "Admin account not found");
+    return user;
+  }
+  async setAdminRole(userId: string, adminRole: AdminRole) { await this.admin(userId); await this.users.update(userId, { adminRole }); }
+  /** Takes panel access away. An account that only ever was an admin is removed; other roles are kept. */
+  async removeAdmin(userId: string) {
+    const user = await this.admin(userId);
+    if (rolesOf(user).length < 2) await this.users.remove(userId);
+    else await this.revokeRole(user.email, "admin");
+  }
+
   /**
    * Gives staff access (CLI / seed script). A new email gets a new account; an email that already has one gets the staff
    * role added to it, so one person signs in once and switches between roles. A staff member may also link Google.
@@ -350,6 +381,7 @@ export class AuthService {
     const remaining = held.filter((item) => item !== role);
     const patch: Partial<UserRecord> = { role: remaining[0], roles: remaining.slice(1) };
     if (role === "staff") patch.staffRole = undefined;
+    if (role === "admin") patch.adminRole = undefined;
     if (user.lastRole === role) patch.lastRole = undefined;
     // With no privileged role left there is no authenticator app to keep.
     if (!remaining.some((item) => item !== "patient")) patch.mfa = undefined;

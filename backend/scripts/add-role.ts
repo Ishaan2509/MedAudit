@@ -1,6 +1,6 @@
 // Adds a role to an account that already exists, or removes one. It never creates a second account: the role is added
 // to the same user record (its `roles` list), so the person signs in once and switches between roles.
-//   npm run add-role -- someone@example.org admin          (blog administrator)
+//   npm run add-role -- someone@example.org admin          (website super admin; other admin roles are set in the admin panel)
 //   npm run add-role -- someone@example.org staff          (internal staff; add a sub-role as a third word, e.g. analyst)
 //   npm run add-role -- someone@example.org patient
 //   npm run add-role -- someone@example.org staff --remove  (take the role away again)

@@ -56,6 +56,19 @@ The patient and internal interfaces exercise case intake, mock extraction confir
 
 Operations: [configuration](docs/operations/configuration.md) · [backup and restore](docs/operations/backup-restore.md) · [incident response](docs/operations/incident-response.md) · [processors](docs/operations/processor-inventory.md) · [retention](docs/operations/retention-schedule.md) · [reviewer SOP](docs/operations/reviewer-sop.md) · [pen-test plan](docs/operations/pentest-plan.md) · [accessibility](docs/operations/accessibility.md) · [search and AI answers](docs/operations/search.md)
 
+## Website content management
+
+The Admin Department edits the public website at `/admin/site`: page text, pictures and video links, contact details and the announcement bar, services and pricing, team, journey, achievements, clients and partners, testimonials, FAQs, job openings, blog posts, and the enquiry and job application inboxes. Saved page text goes live immediately; list entries can be kept as drafts.
+
+| Website role | Can manage |
+|---|---|
+| Super admin | Everything, including who has access (Admin access) |
+| Content editor | Pages, lists, blog and media |
+| Careers manager | Job openings and applications |
+| Enquiry support | Enquiries |
+
+Create the first super admin with `npm run seed -- --admin` (below), then add the others from Admin access. Default wording lives in `src/lib/cms/` and is shown until someone saves their own.
+
 ## Two modes
 
 | | `NEXT_PUBLIC_DATA_ADAPTER=mock` (default) | `NEXT_PUBLIC_DATA_ADAPTER=api` |

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { Role } from "../../../src/lib/actions-meta.ts";
 import type { StaffRole } from "../../../src/lib/engine/prd-types.ts";
+import type { AdminRole } from "../../../src/lib/cms/schema.ts";
 
 /** Lower-cases, and for Gmail / Googlemail removes dots and "+tags" (they all deliver to the same mailbox). */
 export function emailKeyOf(raw: string) {
@@ -43,6 +44,8 @@ export interface UserRecord {
   preferences?: UserPreferences;
   /** Staff sub-role (PRD §5.2). Staff accounts created before roles existed act as "admin". */
   staffRole?: StaffRole;
+  /** What a website admin may manage. Admin accounts made before roles existed act as "super". */
+  adminRole?: AdminRole;
   /** TOTP second factor for staff: the secret is encrypted at rest; lastStep blocks code reuse. */
   mfa?: { secret: string; enabledAt?: number; lastStep?: number };
 }
@@ -78,7 +81,7 @@ const userSchema = new mongoose.Schema({
   _id: String, name: String, role: String, roles: [String], lastRole: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
   failedAttempts: Number, lockedUntil: Number, createdAt: Number,
   preferences: { language: String, email: Boolean },
-  staffRole: String, mfa: { secret: String, enabledAt: Number, lastStep: Number },
+  staffRole: String, adminRole: String, mfa: { secret: String, enabledAt: Number, lastStep: Number },
 }, { versionKey: false, autoIndex: false });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const UserModel = (mongoose.models.AppUser ?? mongoose.model("AppUser", userSchema)) as mongoose.Model<any>;

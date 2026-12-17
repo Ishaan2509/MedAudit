@@ -1,3 +1,4 @@
+import type { Content } from "@/lib/cms/schema";
 import { Container, DemoLabel, SectionHeading } from "./ui";
 import { SampleFindings } from "./SampleFindings";
 
@@ -10,16 +11,16 @@ const OVERVIEW = [
   { label: "Need more evidence", value: "1 item", note: "Records requested" },
 ];
 
-export function SampleReport() {
+export function SampleReport({ c }: { c: Content }) {
   return (
     <section id="sample-report" aria-labelledby="sample-title" className="bg-white py-20 sm:py-24">
       <Container>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
             id="sample-title"
-            eyebrow="Sample audit report"
-            title="See what a Daavios report looks like."
-            intro="Select a finding to see the bill line, the records it was checked against and the suggested next step."
+            eyebrow={c.sampleEyebrow}
+            title={c.sampleTitle}
+            intro={c.sampleIntro}
           />
           <div className="reveal shrink-0">
             <DemoLabel>Fictional demonstration data, not a real patient</DemoLabel>

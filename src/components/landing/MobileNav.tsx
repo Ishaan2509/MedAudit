@@ -27,7 +27,7 @@ export function MobileNav() {
   const close = () => setOpen(false);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         ref={buttonRef}
         type="button"
@@ -42,7 +42,7 @@ export function MobileNav() {
       <div
         id={panelId}
         hidden={!open}
-        className="absolute inset-x-0 top-[72px] border-b border-forest/10 bg-ivory px-5 pb-6 pt-2 shadow-[0_18px_30px_rgba(22,78,64,0.08)] sm:px-8"
+        className="absolute inset-x-0 top-[72px] max-h-[calc(100dvh-72px)] overflow-y-auto border-b border-forest/10 bg-ivory px-5 pb-6 pt-2 shadow-[0_18px_30px_rgba(22,78,64,0.08)] sm:px-8"
       >
         <nav aria-label="Mobile">
           <ul className="divide-y divide-forest/10">

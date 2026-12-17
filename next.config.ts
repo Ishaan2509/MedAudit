@@ -20,11 +20,8 @@ const nextConfig: NextConfig = {
   // The Express bundle is loaded at runtime (not imported), so tell output tracing to ship it with the API route.
   outputFileTracingIncludes: {
     "/api/v1/**": ["./api/_bundle.cjs"],
-    // The public blog pages and sitemap read published posts from the same bundle.
-    "/blog": ["./api/_bundle.cjs"],
-    "/blog/**": ["./api/_bundle.cjs"],
-    "/sitemap.xml": ["./api/_bundle.cjs"],
-    "/llms.txt": ["./api/_bundle.cjs"],
+    // The public website pages, sitemap and llms.txt read published content from the same bundle.
+    "/**": ["./api/_bundle.cjs"],
   },
   cacheComponents: false,
   partialPrefetching: false,

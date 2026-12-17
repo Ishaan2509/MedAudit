@@ -2,9 +2,11 @@
 // The server consults this table before running an action. The browser never decides who may do what.
 import type { ActionName } from "./actions-local.ts";
 
-/** "admin" manages the public blog only: it has no access to cases, so no action lists it. */
+/** "admin" manages the public website only: it has no access to cases, so no action lists it. */
 export type Role = "patient" | "staff" | "admin";
 export interface AuthUser {
+  /** What a website admin may manage, while acting as admin. */
+  adminRole?: import("./cms/schema.ts").AdminRole;
   id: string; name: string;
   /** The role this session is acting as. Every permission check uses this one. */
   role: Role;
