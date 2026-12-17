@@ -44,6 +44,9 @@ const keyOf = (u: UserRecord) => u.emailKey ?? emailKeyOf(u.email);
 const fingerprint = (hash: string | undefined) => createHash("sha256").update(hash ?? "").digest("hex").slice(0, 16);
 const BAD_LINK = "This link has expired or is not valid. Request a new one.";
 
+export interface AppReturn { redirect: string; challenge: string }
+const APP_CODE_TTL_SECONDS = 2 * 60;
+
 export interface Onboarding { language: boolean; password: boolean }
 
 export class AuthService {
@@ -86,10 +89,10 @@ export class AuthService {
   }
 
   // ── email links: stateless signed tokens, one purpose each ──
-  private signPurpose(purpose: "verify" | "reset" | "mfa", claims: Record<string, string>, ttl: number) {
+  private signPurpose(purpose: "verify" | "reset" | "mfa" | "app", claims: Record<string, string>, ttl: number) {
     return jwt.sign({ p: purpose, ...claims }, this.secret, { expiresIn: ttl, algorithm: "HS256" });
   }
-  private readPurpose(token: string | undefined, purpose: "verify" | "reset" | "mfa") {
+  private readPurpose(token: string | undefined, purpose: "verify" | "reset" | "mfa" | "app") {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
@@ -242,14 +245,33 @@ export class AuthService {
   }
 
   /** Short-lived signed state for the Google round trip (CSRF state, PKCE verifier, where to land afterwards). */
-  signGoogleState(input: { state: string; verifier: string; next?: string }) { return jwt.sign({ g: input }, this.secret, { expiresIn: 10 * 60, algorithm: "HS256" }); }
-  readGoogleState(token: string | undefined): { state: string; verifier: string; next?: string } | undefined {
+  signGoogleState(input: { state: string; verifier: string; next?: string; app?: AppReturn }) { return jwt.sign({ g: input }, this.secret, { expiresIn: 10 * 60, algorithm: "HS256" }); }
+  readGoogleState(token: string | undefined): { state: string; verifier: string; next?: string; app?: AppReturn } | undefined {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
-      const g = typeof payload === "object" ? (payload as { g?: { state?: unknown; verifier?: unknown; next?: unknown } }).g : undefined;
-      return g && typeof g.state === "string" && typeof g.verifier === "string" ? { state: g.state, verifier: g.verifier, next: typeof g.next === "string" ? g.next : undefined } : undefined;
+      const g = typeof payload === "object" ? (payload as { g?: { state?: unknown; verifier?: unknown; next?: unknown; app?: AppReturn } }).g : undefined;
+      return g && typeof g.state === "string" && typeof g.verifier === "string" ? { state: g.state, verifier: g.verifier, next: typeof g.next === "string" ? g.next : undefined, app: typeof g.app?.redirect === "string" && typeof g.app.challenge === "string" ? g.app : undefined } : undefined;
     } catch { return undefined; }
+  }
+
+  /**
+   * The mobile app signs in with Google through the system browser, whose cookies it cannot read. The browser is sent back
+   * to the app with this short-lived code, which only the app holding the matching secret can redeem, and only once.
+   */
+  async issueAppCode(userId: string, challenge: string): Promise<string> {
+    const nonce = randomUUID();
+    await this.users.update(userId, { appSignInNonce: nonce });
+    return this.signPurpose("app", { u: userId, c: challenge, n: nonce }, APP_CODE_TTL_SECONDS);
+  }
+  async redeemAppCode(code: string, verifier: string): Promise<{ user: AuthUser; token: string }> {
+    const claims = this.readPurpose(code, "app");
+    const user = claims?.u ? await this.users.findById(claims.u) : undefined;
+    if (!claims || !user || claims.n !== user.appSignInNonce || claims.c !== createHash("sha256").update(verifier).digest("base64url")) {
+      throw new AuthError(400, "That Google sign-in attempt expired. Please try again.", "BAD_CODE");
+    }
+    await this.users.update(user.id, { appSignInNonce: undefined });
+    return this.sessionFor(user);
   }
 
   /** Demo accounts matching the seeded cases. Only created when SEED_DEMO_DATA=true. Older demo accounts get their email added. */

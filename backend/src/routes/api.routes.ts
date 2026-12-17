@@ -47,6 +47,10 @@ const caregiverBody = z.object({ email: z.string().min(3).max(254), relationship
 const GOOGLE_COOKIE = "medaudit_google";
 /** Only same-site paths are accepted as the place to land after Google sign-in. */
 const safeNext = (value: unknown) => typeof value === "string" && /^\/(?!\/)[\w\-./?=&%]*$/.test(value) ? value : undefined;
+/** Where the mobile app may be handed a sign-in: the installed app only. Expo Go addresses are accepted outside production. */
+const appReturn = (redirect: unknown, challenge: unknown) => typeof redirect === "string" && typeof challenge === "string" && /^[\w-]{43}$/.test(challenge)
+  && (/^daavios:\/\/\/?google$/.test(redirect) || (env.NODE_ENV !== "production" && /^exp:\/\/[\w.\-:]+\/--\/google$/.test(redirect))) ? { redirect, challenge } : undefined;
+const appCode = z.object({ code: z.string().min(10).max(2000), verifier: z.string().min(32).max(200) });
 
 
 /** Owner, active caregiver or staff. Everyone else gets the same 404 as for a case that does not exist. */
@@ -69,7 +73,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
   router.get("/auth/options", async (_req, res) => {
     const { google, extractionMode, mailer } = await getServices();
     const { expertReviewFee } = await getServices();
-    res.json({ data: { google: !!google, email: !!mailer, extractionMode, staffMfaRequired: env.staffMfaRequired, expertReviewFee } });
+    res.json({ data: { google: !!google, googleApp: !!google, email: !!mailer, extractionMode, staffMfaRequired: env.staffMfaRequired, expertReviewFee } });
   });
 
   /** Sends one of the account emails. A failed send is logged, never shown to the person (it would reveal whether an account exists). */
@@ -167,14 +171,16 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (!google) return void res.redirect(302, `${appBase(req)}/login?error=google-unavailable`);
     const state = randomBytes(16).toString("base64url");
     const pkce = newPkce();
-    res.cookie(GOOGLE_COOKIE, auth.signGoogleState({ state, verifier: pkce.verifier, next: safeNext(req.query.next) }), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/api/v1/auth/google" });
+    const app = appReturn(req.query.app, req.query.challenge);
+    if (req.query.app !== undefined && !app) return void res.redirect(302, `${appBase(req)}/login?error=google-failed`);
+    res.cookie(GOOGLE_COOKIE, auth.signGoogleState({ state, verifier: pkce.verifier, next: safeNext(req.query.next), app }), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/api/v1/auth/google" });
     res.redirect(302, google.authorizeUrl({ redirectUri: googleRedirectUri(req), state, codeChallenge: pkce.challenge }));
   });
 
   router.get("/auth/google/callback", async (req, res) => {
     const { google, auth } = await getServices();
-    const fail = (reason: string) => res.redirect(302, `${appBase(req)}/login?error=${reason}`);
     const saved = auth.readGoogleState((req.cookies as Record<string, string> | undefined)?.[GOOGLE_COOKIE]);
+    const fail = (reason: string) => res.redirect(302, `${saved?.app ? saved.app.redirect : `${appBase(req)}/login`}?error=${reason}`);
     res.clearCookie(GOOGLE_COOKIE, { path: "/api/v1/auth/google" });
     if (!google) return void fail("google-unavailable");
     if (req.query.error) return void fail("google-cancelled");
@@ -183,6 +189,11 @@ export function apiRouter(getServices: () => Promise<Services>) {
       const profile = await google.exchange({ code: req.query.code, redirectUri: googleRedirectUri(req), codeVerifier: saved.verifier });
       const session = await auth.signInWithGoogle(profile);
       const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
+      if (saved.app) {
+        // Two-step sign-in (staff and admins) is not offered through the app's Google button.
+        if (mfa.needed) return void fail("google-mfa");
+        return void res.redirect(302, `${saved.app.redirect}?code=${encodeURIComponent(await auth.issueAppCode(session.user.id, saved.app.challenge))}`);
+      }
       if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
       setSessionCookie(res, session.token, auth.tokenTtlSeconds);
       const home = session.user.role === "staff" ? "/admin/dashboard" : session.user.role === "admin" ? "/admin/site" : "/dashboard";
@@ -194,6 +205,21 @@ export function apiRouter(getServices: () => Promise<Services>) {
       if (error instanceof AuthError) return void fail(error.status === 403 ? "google-unverified" : "google-conflict");
       console.error(`[google] ${error instanceof Error ? error.message : String(error)}`);
       fail("google-failed");
+    }
+  });
+
+  // The last step of the app's Google sign-in: trade the one-time code for a session, like a password login.
+  router.post("/auth/google/app", requireJson, async (req, res) => {
+    const body = appCode.safeParse(req.body);
+    if (!body.success) return void bad(res, 400, "VALIDATION", "A sign-in code is required");
+    const { auth } = await getServices();
+    try {
+      const session = await auth.redeemAppCode(body.data.code, body.data.verifier);
+      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      res.json({ data: { user: session.user } });
+    } catch (error) {
+      if (sendAuthError(res, error)) return;
+      throw error;
     }
   });
 

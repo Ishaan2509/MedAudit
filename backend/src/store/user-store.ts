@@ -40,6 +40,8 @@ export interface UserRecord {
   passwordHash?: string;
   /** Google's stable account id ("sub"), set the first time the person signs in with Google. */
   googleSub?: string;
+  /** Set while a Google sign-in is being handed to the mobile app; cleared when the app redeems it. */
+  appSignInNonce?: string;
   failedAttempts: number; lockedUntil?: number; createdAt: number;
   preferences?: UserPreferences;
   /** Staff sub-role (PRD §5.2). Staff accounts created before roles existed act as "admin". */
@@ -78,7 +80,7 @@ export class MemoryUserStore implements UserStore {
 }
 
 const userSchema = new mongoose.Schema({
-  _id: String, name: String, role: String, roles: [String], lastRole: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String,
+  _id: String, name: String, role: String, roles: [String], lastRole: String, email: String, emailKey: String, emailVerified: Boolean, verificationSentAt: Number, resetSentAt: Number, passwordHash: String, googleSub: String, appSignInNonce: String,
   failedAttempts: Number, lockedUntil: Number, createdAt: Number,
   preferences: { language: String, email: Boolean },
   staffRole: String, adminRole: String, mfa: { secret: String, enabledAt: Number, lastStep: Number },

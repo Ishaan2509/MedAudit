@@ -178,3 +178,31 @@ test("Gemini fallbacks: busy models are retried on the next model, retired ones 
   assert.equal(classifyGeminiError(Object.assign(new Error("models/gemini-2.5-flash is no longer available to new users"), { status: 404 })), "next-model");
   assert.equal(classifyGeminiError(Object.assign(new Error("Request contains an invalid argument"), { status: 400 })), "fatal");
 });
+
+test("app Google sign-in: a one-time code goes back to the app, and only the app that started it can redeem it", async () => {
+  const { createHash, randomBytes } = await import("node:crypto");
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const run = async (redirect) => {
+    const start = await fetch(`${base}/auth/google?${new URLSearchParams({ app: redirect, challenge })}`, { redirect: "manual" });
+    if (!start.headers.get("location").startsWith("https://accounts.google.com")) return { location: start.headers.get("location") };
+    const code = `code-${Math.random()}`;
+    googleProfiles.set(code, { sub: "g-app", email: "appuser@example.com", emailVerified: true, name: "App User" });
+    const state = new URL(start.headers.get("location")).searchParams.get("state");
+    const back = await fetch(`${base}/auth/google/callback?${new URLSearchParams({ code, state })}`, { redirect: "manual", headers: { cookie: start.headers.get("set-cookie").split(";")[0] } });
+    return { location: back.headers.get("location"), setCookie: back.headers.get("set-cookie") };
+  };
+  assert.equal((await run("https://evil.example/steal")).location, "https://app.example.test/login?error=google-failed");
+  const back = await run("daavios://google");
+  assert.ok(back.location.startsWith("daavios://google?code="));
+  assert.ok(!sessionCookie(back), "the browser itself is not signed in");
+  const code = new URL(back.location).searchParams.get("code");
+  const redeem = (body) => call("/auth/google/app", { method: "POST", body });
+  assert.equal((await redeem({ code, verifier: "x".repeat(43) })).status, 400);
+  const ok = await redeem({ code, verifier });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.data.user.name, "App User");
+  assert.ok(sessionCookie(ok));
+  assert.equal((await redeem({ code, verifier })).status, 400, "a code works once");
+  assert.equal((await call("/auth/me", { cookie: `medaudit_session=${code}` })).status, 401, "a code is not a session");
+});
