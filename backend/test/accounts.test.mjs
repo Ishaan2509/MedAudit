@@ -206,3 +206,33 @@ test("app Google sign-in: a one-time code goes back to the app, and only the app
   assert.equal((await redeem({ code, verifier })).status, 400, "a code works once");
   assert.equal((await call("/auth/me", { cookie: `medaudit_session=${code}` })).status, 401, "a code is not a session");
 });
+
+test("app Google sign-in: staff with an authenticator get the second-step token, not a code, and the app finishes with their 6-digit code", async () => {
+  const { createHash, randomBytes } = await import("node:crypto");
+  const { totpAt } = await import("../src/services/totp.ts");
+  const email = "staff-app-google@example.com";
+  await services.auth.createStaff({ name: "Staff App", email, password: "long-staff-password" });
+  // Enrol an authenticator the way staff do on the site (password sign-in, setup, first code).
+  const first = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
+  const cookie = sessionCookie(first);
+  const secret = (await call("/auth/mfa/setup", { method: "POST", cookie, body: {} })).json.data.secret;
+  const step = Math.floor(Date.now() / 30_000);
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", cookie, body: { code: totpAt(secret, step) } })).status, 200);
+
+  const challenge = createHash("sha256").update(randomBytes(32).toString("base64url")).digest("base64url");
+  const start = await fetch(`${base}/auth/google?${new URLSearchParams({ app: "daavios://google", challenge })}`, { redirect: "manual" });
+  const code = `code-${Math.random()}`;
+  googleProfiles.set(code, { sub: "g-staff-app", email, emailVerified: true, name: "Staff App" });
+  const state = new URL(start.headers.get("location")).searchParams.get("state");
+  const back = await fetch(`${base}/auth/google/callback?${new URLSearchParams({ code, state })}`, { redirect: "manual", headers: { cookie: start.headers.get("set-cookie").split(";")[0] } });
+  const to = new URL(back.headers.get("location"));
+  assert.equal(`${to.protocol}//${to.host}`, "daavios://google");
+  assert.equal(to.searchParams.get("enrolled"), "1");
+  assert.equal(to.searchParams.get("code"), null, "no sign-in code is handed out before the second step");
+  assert.ok(!sessionCookie({ setCookie: back.headers.get("set-cookie") }), "the browser itself is not signed in");
+  const token = to.searchParams.get("mfa");
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", body: { mfaToken: token, code: "000000" } })).status, 401, "a wrong code is refused");
+  const ok = await call("/auth/mfa/verify", { method: "POST", body: { mfaToken: token, code: totpAt(secret, step + 1) } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.ok(sessionCookie(ok));
+});

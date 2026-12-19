@@ -190,8 +190,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
       const session = await auth.signInWithGoogle(profile);
       const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
       if (saved.app) {
-        // Two-step sign-in (staff and admins) is not offered through the app's Google button.
-        if (mfa.needed) return void fail("google-mfa");
+        // Staff and admins still owe their authenticator code: the app gets the same short-lived second-step token the site uses (no session yet).
+        if (mfa.needed) return void res.redirect(302, `${saved.app.redirect}?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
         return void res.redirect(302, `${saved.app.redirect}?code=${encodeURIComponent(await auth.issueAppCode(session.user.id, saved.app.challenge))}`);
       }
       if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
