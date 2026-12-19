@@ -84,7 +84,7 @@ export function cleanContent(fields: Field[], input: unknown, path = ""): { data
     if (field.required && (value === "" || value === false || (Array.isArray(value) && !value.length))) errors.push(`${label} is required`);
     data[field.name] = value;
   }
-  return { data, errors };
+  return { data, errors: [...new Set(errors)] };
 }
 
 /** Empty values for a form, or the built-in text for a page nobody has edited yet. */

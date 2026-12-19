@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { initializeServices } from "@/lib/services";
 import { API_MODE, refreshRemoteState } from "@/lib/remote";
+import { getSnapshot } from "@/lib/store";
 
 /**
  * Hydrates the browser store BEFORE any page renders. Pages initialise local state from the store on
@@ -37,7 +38,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const onVisible = () => { if (document.visibilityState === "visible") void refreshRemoteState(); };
     document.addEventListener("visibilitychange", onVisible);
     const timer = window.setInterval(onVisible, 60_000);
-    return () => { document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
+    // While a bill is being read in the background (it can take a few minutes) check every few seconds, so the screen
+    // moves on by itself instead of looking stuck until someone reloads.
+    const fast = window.setInterval(() => { if (getSnapshot().cases.some((item) => item.status === "Documents Received")) onVisible(); }, 4_000);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); window.clearInterval(fast); };
   }, [ready]);
   if (!ready && waitForData) return <div className="p-8 text-sm text-[#6b7f76]" role="status" aria-live="polite"><p>Loading your cases…</p>{slow ? <p className="mt-2">This is taking longer than usual. <button type="button" onClick={() => window.location.reload()} className="font-semibold text-[#1e7a5f] underline">Reload the page</button></p> : null}</div>;
   return <>{children}</>;

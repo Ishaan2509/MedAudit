@@ -276,6 +276,8 @@ export class AuthService {
 
   /** Demo accounts matching the seeded cases. Only created when SEED_DEMO_DATA=true. Older demo accounts get their email added. */
   async ensureDemoUsers() {
+    // The demo password is public (it is in this file), so these accounts must never be created on a live site.
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL) return;
     const demo: Array<{ id: string; name: string; role: Role; roles?: Role[]; email: string }> = [
       { id: "user-ananya", name: "Ananya Sharma", role: "patient", email: "ananya.demo@example.com" },
       { id: "user-vikram", name: "Vikram Sharma", role: "patient", email: "vikram.demo@example.com" },

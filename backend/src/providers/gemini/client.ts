@@ -26,13 +26,18 @@ export function getConfiguredGeminiModel() {
  * Models tried when the main one is busy or unavailable, in order. GEMINI_FALLBACK_MODELS (comma-separated)
  * overrides the default list; set it to "none" to use only GEMINI_MODEL.
  */
-export const DEFAULT_FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
+export const DEFAULT_FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
+
+/** Environment values often arrive with stray quotes, spaces, line breaks or a "models/" prefix; the API rejects those as "unexpected model". */
+export function cleanModelName(raw: string): string {
+  return raw.replace(/\\n|\\r/g, "").replace(/["'`\s]/g, "").replace(/^models\//, "");
+}
 
 export function getGeminiModels(primary = getConfiguredGeminiModel(), fallbackSetting = env.GEMINI_FALLBACK_MODELS): string[] {
   const fallbacks = fallbackSetting === undefined
     ? DEFAULT_FALLBACK_MODELS
-    : fallbackSetting.trim().toLowerCase() === "none" ? [] : fallbackSetting.split(",").map((model) => model.trim()).filter(Boolean);
-  return [...new Set([primary, ...fallbacks])];
+    : fallbackSetting.trim().toLowerCase() === "none" ? [] : fallbackSetting.split(/[,;\n]/).map(cleanModelName).filter(Boolean);
+  return [...new Set([cleanModelName(primary), ...fallbacks])].filter(Boolean);
 }
 
 type Failure = "retry" | "next-model" | "fatal";
@@ -40,7 +45,7 @@ type Failure = "retry" | "next-model" | "fatal";
 export function classifyGeminiError(error: unknown): Failure {
   const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : undefined;
   const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  if (status === 404 || /not found|no longer available|is not supported for generateContent|deprecated/i.test(message)) return "next-model";
+  if (status === 404 || /not found|no longer available|is not supported for generateContent|deprecated|unexpected model|invalid model|unknown model|model name/i.test(message)) return "next-model";
   if (status === 429 || (status !== undefined && status >= 500)) return "retry";
   if (/UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand|try again later|quota|deadline|timed? ?out|aborted|AbortError|fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network/i.test(message)) return "retry";
   if (/no data|unexpected shape|JSON|Unexpected token|Unterminated/i.test(message)) return "retry"; // a garbled reply is worth another try

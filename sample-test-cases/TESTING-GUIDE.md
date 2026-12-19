@@ -72,7 +72,7 @@ STAFF_NAME="Test Analyst" STAFF_EMAIL="analyst@yourdomain.com" STAFF_PASSWORD="c
 3. For **every** line: select it → **Human review** → pick a decision, role **Analyst**, write a rationale → **Save human review**.
    - **Set A**
      - CT scan, line 3: *Verified legitimate*. "Discharge summary records one contrast CT on 2026-11-12."
-     - CT scan, line 4: *Confirmed discrepancy*. "Same CT, date, code and amount billed twice; only one scan recorded."
+     - CT scan, line 4: *Confirmed discrepancy*. "Same CT, date, code and amount billed twice; only one scan recorded." Enter **8500** in **Amount at issue (₹)**. The checks only rated this line a potential discrepancy, so they calculated no amount and the reviewer must supply one (for a duplicate, the full line amount).
      - Ceftriaxone: *Confirmed discrepancy*. "6 × ₹450 = ₹2,700; billed ₹4,500."
      - All other lines: *Verified legitimate*.
    - **Set B**
@@ -88,4 +88,4 @@ STAFF_NAME="Test Analyst" STAFF_EMAIL="analyst@yourdomain.com" STAFF_PASSWORD="c
    - Set B shows every line verified.
 2. Optional: on Set A, go to **Resolution**. Choose an action, edit and approve the letter, record that you sent it, then record the outcome.
 
-The report shows a rupee amount only where both the automated check and the reviewer say *Confirmed discrepancy*. In Set A that is the ceftriaxone ₹1,800. The duplicate CT is listed as confirmed by the reviewer, but no amount is shown, because the automated check rated it only a potential discrepancy.
+The report shows a rupee amount for each line the reviewer confirmed as a discrepancy. In Set A that is the duplicate CT ₹8,500 (the amount the reviewer entered) plus the ceftriaxone ₹1,800 (calculated by the checks), so the confirmed amount at issue is **₹10,300**.

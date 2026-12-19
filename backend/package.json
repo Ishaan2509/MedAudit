@@ -14,6 +14,7 @@
     "test": "EXTRACTION_MODE=demo GEMINI_API_KEY= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= RESEND_API_KEY= EMAIL_FROM= APP_URL= tsx --test test/*.test.mjs",
     "seed": "tsx scripts/seed.ts",
     "add-role": "tsx scripts/add-role.ts",
+    "remove-demo-accounts": "tsx scripts/remove-demo-accounts.ts",
     "eval:extraction": "tsx scripts/eval-extraction.ts"
   },
   "dependencies": {

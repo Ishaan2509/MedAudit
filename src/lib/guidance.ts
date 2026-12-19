@@ -168,7 +168,7 @@ export function analystGuidance(input: GuidanceInput): Guidance {
         why: item.automation.extraction.message, steps: [{ key: "retry", label: "Retry automated extraction or record the lines by hand", state: "current" }] };
       return { ...base, warnings, stage: "Preparing bill lines", owner: "system", journey: journey(ANALYST_JOURNEY, 1),
         headline: "Bill-line extraction is being prepared. Nothing for you to do yet.",
-        why: "When extraction finishes, the patient is asked to confirm each line.", steps: [] };
+        why: "Reading usually takes under a minute, and up to three if the reading service is busy. This page updates by itself. When extraction finishes, the patient is asked to confirm each line; if it fails, the reason and a Retry button appear here.", steps: [] };
     case "Needs User Confirmation": {
       const pending = lines.filter((line) => line.status === "Needs confirmation").length;
       return { ...base, warnings, stage: "Patient confirms bill lines", owner: "patient", journey: journey(ANALYST_JOURNEY, 1),

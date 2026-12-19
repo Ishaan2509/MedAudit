@@ -17,18 +17,32 @@ const input = "mt-1 h-10 w-full rounded-lg border border-[#dce7e1] bg-white px-3
 const button = "rounded-lg bg-[#1e7a5f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
 const notify = (result: { ok: boolean; message: string }) => (result.ok ? toast.success(result.message) : toast.error(result.message));
 
-export function ReportDownloads({ item }: { item: AuditCase }) {
+/** Saves the latest approved report as an HTML file (opens in any browser; Print → Save as PDF for a PDF). */
+export function useReportDownload(item: AuditCase) {
   const reports = useReportSnapshots(item.id);
   const documents = useDocuments(item.id);
   const report = [...reports].sort((a, b) => b.version - a.version)[0];
-  if (!item.reportApproved || !report) return null;
   const download = () => {
+    if (!report) return;
     const html = renderReportHtml({ item, report, documents, generatedAt: new Date().toISOString() });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     const link = Object.assign(document.createElement("a"), { href: url, download: `Daavios-${item.id}-report-v${report.version}.html` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  return { report, download };
+}
+
+/** Small icon button for lists and headers. */
+export function ReportDownloadButton({ item, label }: { item: AuditCase; label?: string }) {
+  const { report, download } = useReportDownload(item);
+  if (!item.reportApproved || !report) return <button disabled title="The published report is still loading" aria-label="Download (not available yet)" className={label ? "inline-flex items-center gap-2 rounded-xl border border-[#dce7e1] px-4 py-2 text-sm font-semibold opacity-50" : "grid h-9 w-9 place-items-center rounded-lg border border-[#dce7e1] opacity-50"}><Download size={16}/>{label}</button>;
+  return <button type="button" onClick={download} title="Download report" aria-label={`Download report ${item.id}`} className={label ? "inline-flex items-center gap-2 rounded-xl border border-[#dce7e1] bg-white px-4 py-2 text-sm font-semibold text-[#164d40]" : "grid h-9 w-9 place-items-center rounded-lg border border-[#dce7e1] hover:bg-[#f2f7f4]"}><Download size={16}/>{label}</button>;
+}
+
+export function ReportDownloads({ item }: { item: AuditCase }) {
+  const { report, download } = useReportDownload(item);
+  if (!item.reportApproved || !report) return null;
   return <div className="mt-5 rounded-xl border border-[#e8efeb] bg-[#f8fbf9] p-4">
     <p className="text-sm font-semibold text-[#164d40]">Download</p>
     <p className="mt-1 text-xs text-[#65756f]">The report opens in any browser; use Print → Save as PDF for a PDF copy.{API_MODE ? " The evidence pack also contains your stored documents and a checksum list." : ""}</p>

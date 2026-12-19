@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { CHARGE_CATEGORIES, applyExtraction, useDocuments, useSession, type AuditCase } from "@/lib/services";
-import { API_MODE, getAuthOptions, runExtractionRemote } from "@/lib/remote";
+import { API_MODE, getAuthOptions, refreshRemoteState, runExtractionRemote } from "@/lib/remote";
 
 interface Row { description: string; quantity: string; unitRate: string; amount: string; page: string; category: string }
 const empty = (): Row => ({ description: "", quantity: "1", unitRate: "", amount: "", page: "1", category: "Other" });
@@ -37,7 +37,14 @@ export function ExtractionPanel({ item }: { item: AuditCase }) {
     setBusy(false);
     if (result.ok) { toast.success(result.message); setRows([empty()]); } else toast.error(result.message);
   };
-  const runAuto = async () => { setBusy(true); const result = await runExtractionRemote(item.id); setBusy(false); if (result.ok) toast.success(result.message); else toast.error(result.message); };
+  const runAuto = async () => {
+    setBusy(true);
+    const result = await runExtractionRemote(item.id);
+    // Even if the request itself timed out, the reading may have finished on the server: pull the latest state.
+    await refreshRemoteState();
+    setBusy(false);
+    if (result.ok) toast.success(result.message); else toast.error(result.message);
+  };
   return <section className="surface mt-6 p-6">
     <h2 className="font-semibold">Record bill lines</h2>
     <p className="mt-1 text-sm text-[#65756f]">{bill ? `Source: ${bill.name}.` : "No itemized bill is on file; request one before recording lines."} Lines go to the patient to confirm before any audit check runs.</p>

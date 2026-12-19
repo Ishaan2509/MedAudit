@@ -88,7 +88,7 @@ async function googleRoundTrip(profile, next) {
 
 test("email accounts: register, sign in (any letter case), wrong password, no phone numbers anywhere", async () => {
   const options = (await call("/auth/options")).json.data;
-  assert.deepEqual(Object.keys(options).sort(), ["email", "expertReviewFee", "extractionMode", "google", "staffMfaRequired"]);
+  assert.deepEqual(Object.keys(options).sort(), ["email", "expertReviewFee", "extractionMode", "google", "googleApp", "staffMfaRequired"]);
   assert.equal(options.google, true);
   assert.equal((await call("/auth/register", { method: "POST", body: { name: "Bad", email: "not-an-email", password: "long-enough-1" } })).status, 400);
   const first = await call("/auth/register", { method: "POST", body: { name: "Mail User", email: "Mail.User@Example.com", password: "long-enough-1" } });

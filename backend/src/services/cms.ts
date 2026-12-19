@@ -108,7 +108,8 @@ export class CmsService {
     const { data, errors } = cleanContent(def.fields, input.data);
     // A draft may be incomplete; only its title is needed to find it again.
     const problems = published ? errors : errors.filter((error) => !error.endsWith("is required"));
-    if (!data[def.titleField]) problems.push(`${def.fields.find((field) => field.name === def.titleField)!.label} is required`);
+    const titleProblem = `${def.fields.find((field) => field.name === def.titleField)!.label} is required`;
+    if (!data[def.titleField] && !problems.includes(titleProblem)) problems.push(titleProblem);
     if (problems.length) throw new CmsError(400, `${published ? "Before publishing: " : ""}${problems.join(". ")}`);
     const item: CmsItem = {
       id: existing?.id ?? `${def.key}-${randomUUID()}`, collection: def.key,
