@@ -25,6 +25,12 @@ function readRaw(): string | null {
   try { return typeof window === "undefined" ? null : window.sessionStorage.getItem(KEY); } catch { return null; }
 }
 
+const SIGNED_IN_HINT = "daavios-signed-in";
+/** Whether this browser was signed in last time (the session cookie itself cannot be read by scripts). */
+export function maybeSignedIn() {
+  try { return typeof window !== "undefined" && window.localStorage.getItem(SIGNED_IN_HINT) === "1"; } catch { return false; }
+}
+
 export function getSession(): Session | null {
   const raw = readRaw();
   if (raw === lastRaw) return lastParsed;
@@ -41,6 +47,8 @@ export function setSession(session: Session | null) {
     if (session) window.sessionStorage.setItem(KEY, JSON.stringify(session)); else window.sessionStorage.removeItem(KEY);
     memory = undefined;
   } catch { memory = session; }
+  // A hint (no personal data) that this browser had a session, so public pages know whether checking with the server is worth it.
+  try { if (session) window.localStorage.setItem(SIGNED_IN_HINT, "1"); else window.localStorage.removeItem(SIGNED_IN_HINT); } catch { /* private mode */ }
   listeners.forEach((listener) => listener());
 }
 

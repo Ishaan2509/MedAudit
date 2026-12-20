@@ -180,6 +180,10 @@ test("an account holding a staff role needs its second factor at sign-in, whiche
   const setup = await services.auth.startMfaSetup(plain.id);
   assert.ok(setup.secret);
   assert.equal((await services.auth.mfaStatus(plain.id, false)).enrolled, false, "enrolment finishes with the first correct code");
+  const { totpAt } = await import("../src/services/totp.ts");
+  await services.auth.verifyMfa(plain.id, totpAt(setup.secret, Math.floor(Date.now() / 30_000)));
+  assert.deepEqual(await services.auth.mfaStatus(plain.id, false), { needed: false, enrolled: true }, "turned off: nobody is asked, even with an app set up");
+  assert.deepEqual(await services.auth.mfaStatus(plain.id, true), { needed: true, enrolled: true }, "turned on: the app's code is asked for");
 });
 
 test("an account with another role cannot delete itself from the patient side", async () => {

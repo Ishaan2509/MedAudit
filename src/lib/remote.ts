@@ -3,7 +3,7 @@
 // the browser only holds a read-only copy of what the signed-in user may see, so the existing pages keep working.
 import { EMPTY_SNAPSHOT, configureEngine, getSnapshot, setSnapshot, type ActionResult, type StoreSnapshot } from "./engine/store-core.ts";
 import { useSyncExternalStore } from "react";
-import { getSession, setSession, type Session } from "./session.ts";
+import { getSession, maybeSignedIn, setSession, type Session } from "./session.ts";
 import type { BlogPost, BlogSummary } from "./blog.ts";
 import { setLanguage, type Language } from "./i18n-store.ts";
 import { analytics } from "./analytics.ts";
@@ -52,6 +52,20 @@ export async function initializeRemote() {
   } else { setSession(null); setSnapshot(structuredClone(EMPTY_SNAPSHOT)); }
 }
 
+let quietCheck: Promise<void> | undefined;
+/**
+ * Public pages do not load the app, but their header shows "Dashboard" to someone still signed in. This asks the server
+ * once per page load, and only when this browser was signed in before (anonymous visitors cause no request).
+ */
+export function restoreSessionQuietly(): Promise<void> {
+  if (!API_MODE || getSession() || !maybeSignedIn()) return Promise.resolve();
+  quietCheck ??= request<MeReply>("/auth/me").then((me) => {
+    if (me.status === 200 && me.data) { applyMe(me.data); setSession(toSession(me.data.user)); }
+    else if (me.status === 401) setSession(null);
+  });
+  return quietCheck;
+}
+
 /** What the person still has to do after signing in: pick a language, and (Google sign-ups) add a password. */
 export interface Onboarding { language: boolean; password: boolean }
 interface MeReply { user: ApiUser; preferences: Preferences; onboarding: Onboarding }
@@ -97,8 +111,9 @@ export async function switchRole(role: Session["role"]): Promise<SwitchRoleResul
 }
 
 export type SignInResult = { ok: true } | { ok: false; message: string; code?: string } | { ok: false; mfa: { token: string; enrolled: boolean }; message: string };
-export async function signIn(email: string, password: string): Promise<SignInResult> {
-  const reply = await request<{ user?: ApiUser; mfaRequired?: boolean; enrolled?: boolean; mfaToken?: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+/** remember: "keep me signed in" — the session lasts 30 days instead of 8 hours. */
+export async function signIn(email: string, password: string, remember = false): Promise<SignInResult> {
+  const reply = await request<{ user?: ApiUser; mfaRequired?: boolean; enrolled?: boolean; mfaToken?: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password, remember }) });
   // Staff with an authenticator app: the password was right, the 6-digit code comes next.
   if (reply.status === 200 && reply.data?.mfaRequired && reply.data.mfaToken) return { ok: false, mfa: { token: reply.data.mfaToken, enrolled: !!reply.data.enrolled }, message: "Enter the code from your authenticator app" };
   if (reply.status !== 200 || !reply.data?.user) return { ok: false, message: reply.message ?? "Sign-in failed", code: reply.code };
@@ -115,9 +130,13 @@ export async function getAuthOptions(): Promise<AuthOptions> {
 }
 
 /** Full-page address that starts "Continue with Google"; the server sends the browser back to `next` afterwards. */
-export function googleSignInUrl(next?: string | null) {
+export function googleSignInUrl(next?: string | null, remember = false) {
   const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
-  return `${BASE}/auth/google${safe ? `?next=${encodeURIComponent(safe)}` : ""}`;
+  const query = new URLSearchParams();
+  if (safe) query.set("next", safe);
+  if (remember) query.set("remember", "1");
+  const text = query.toString();
+  return `${BASE}/auth/google${text ? `?${text}` : ""}`;
 }
 
 export interface Preferences { language?: Language; email: boolean }
@@ -183,8 +202,8 @@ export async function verifyAuditChain(): Promise<AuditChainReport | undefined> 
 }
 
 export type RegisterResult = { ok: true; needsVerification: false } | { ok: true; needsVerification: true; emailSent: boolean } | { ok: false; message: string; code?: string };
-export async function register(name: string, email: string, password: string): Promise<RegisterResult> {
-  const reply = await request<{ needsVerification: boolean; emailSent?: boolean; user?: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
+export async function register(name: string, email: string, password: string, remember = false): Promise<RegisterResult> {
+  const reply = await request<{ needsVerification: boolean; emailSent?: boolean; user?: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password, remember }) });
   if (reply.status !== 201 || !reply.data) return { ok: false, message: reply.message ?? "Could not create the account", code: reply.code };
   analytics.signUp("email");
   if (reply.data.needsVerification) return { ok: true, needsVerification: true, emailSent: !!reply.data.emailSent };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { DEMO_PATIENT, DEMO_REVIEWER, DEMO_STAFF, getSession, homeFor, setSession } from "@/lib/session";
@@ -9,7 +9,12 @@ import { InstallApp } from "@/components/pwa/InstallApp";
 import { API_MODE, getAuthOptions, googleSignInUrl, register, resendVerification, signIn, type AuthOptions } from "@/lib/remote";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+
 import { MfaStep } from "@/components/prd/MfaStep";
+
+const REMEMBER_KEY = "daavios-keep-signed-in";
+const noSubscribe = () => () => {};
+const readSavedRemember = () => { try { return localStorage.getItem(REMEMBER_KEY) === "1"; } catch { return false; } };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Messages for ?error=… set by the server when "Continue with Google" does not complete.
@@ -46,6 +51,11 @@ function LoginForm() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(API_MODE && searchParams.get("mode") === "signup");
   const [busy, setBusy] = useState(false);
+  // "Keep me signed in for 30 days". Off by default (shared computers); the last choice is remembered on this device.
+  const savedRemember = useSyncExternalStore(noSubscribe, readSavedRemember, () => false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const remember = chosen ?? savedRemember;
+  const chooseRemember = (value: boolean) => { setChosen(value); try { localStorage.setItem(REMEMBER_KEY, value ? "1" : "0"); } catch { /* private mode */ } };
   // After sign-up (or a sign-in attempt before confirming) the address we emailed, so the person can ask for another link.
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [options, setOptions] = useState<AuthOptions | null>(null);
@@ -73,7 +83,7 @@ function LoginForm() {
     if (creating && name.trim().length < 2) { toast.error("Enter your full name"); return; }
     if (creating && password.length < 8) { toast.error("Choose a password of at least 8 characters"); return; }
     setBusy(true);
-    const result = creating ? await register(name, email.trim(), password) : await signIn(email.trim(), password);
+    const result = creating ? await register(name, email.trim(), password, remember) : await signIn(email.trim(), password, remember);
     setBusy(false);
     if (!result.ok) {
       if ("mfa" in result) { setMfa(result.mfa); return; }
@@ -124,13 +134,14 @@ function LoginForm() {
           </div> : null}
           {mfa ? <MfaStep token={mfa.token} enrolled={mfa.enrolled} onDone={landAfterSignIn} onCancel={() => { setMfa(null); router.replace("/login"); }}/> : null}
           {!mfa && API_MODE && options?.google ? <>
-            <a href={googleSignInUrl(nextPath)} className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#dce7e1] bg-white text-sm font-semibold text-[#26352f] hover:bg-[#f8fbf9]"><GoogleIcon />Continue with Google</a>
+            <a href={googleSignInUrl(nextPath, remember)} className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#dce7e1] bg-white text-sm font-semibold text-[#26352f] hover:bg-[#f8fbf9]"><GoogleIcon />Continue with Google</a>
             <div className="mt-6 flex items-center gap-3 text-xs text-[#98a49f]"><span className="h-px flex-1 bg-[#e3ebe7]" />or use your email<span className="h-px flex-1 bg-[#e3ebe7]" /></div>
           </> : null}
           <form hidden={!!mfa} className={`${API_MODE && options?.google ? "mt-6" : "mt-8"} space-y-5`} onSubmit={(e) => { e.preventDefault(); if (API_MODE) { void apiSubmit(); return; } if (!validEmail()) return; if (!password.trim()) { toast.error("Enter the demo password"); return; } toast.success("Signed in to the patient demo"); go("patient"); }}>
             {API_MODE && creating ? <label className="block text-sm font-semibold">Full name<input className="mt-2 h-12 w-full rounded-xl border border-[#dce7e1] bg-white px-3 font-normal outline-none focus:border-[#1e7a5f]" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></label> : null}
             <label className="block text-sm font-semibold">Email<div className={`mt-2 ${field}`}><input type="email" className="h-full flex-1 font-normal outline-none" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} aria-label="Email" /></div></label>
             <label className="block text-sm font-semibold">Password<div className={`mt-2 ${field}`}><input type={show ? "text" : "password"} className="h-full flex-1 font-normal outline-none" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={creating ? "new-password" : "current-password"} aria-label="Password" /><button type="button" onClick={() => setShow(!show)} aria-label="Toggle password">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
+            {API_MODE ? <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#52635d]"><input type="checkbox" checked={remember} onChange={(event) => chooseRemember(event.target.checked)} className="h-4 w-4 accent-[#1e7a5f]" />Keep me signed in for 30 days</label> : null}
             <button disabled={busy} className="h-12 w-full rounded-xl bg-[#1e7a5f] text-sm font-semibold text-white hover:bg-[#164d40] disabled:opacity-60">{creating ? "Create account" : "Sign in"}</button>
             {creating && <p className="text-center text-xs text-[#718079]">By creating an account you agree to how we handle your data, described in our <a href="/privacy" className="font-medium text-[#1e7a5f] underline">Privacy Policy</a>.</p>}
           </form>

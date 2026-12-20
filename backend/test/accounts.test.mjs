@@ -207,7 +207,7 @@ test("app Google sign-in: a one-time code goes back to the app, and only the app
   assert.equal((await call("/auth/me", { cookie: `medaudit_session=${code}` })).status, 401, "a code is not a session");
 });
 
-test("app Google sign-in: staff with an authenticator get the second-step token, not a code, and the app finishes with their 6-digit code", async () => {
+test("app Google sign-in: staff with an authenticator get the second-step token, not a code, and the app finishes with their 6-digit code", async (t) => {
   const { createHash, randomBytes } = await import("node:crypto");
   const { totpAt } = await import("../src/services/totp.ts");
   const email = "staff-app-google@example.com";
@@ -219,6 +219,10 @@ test("app Google sign-in: staff with an authenticator get the second-step token,
   const step = Math.floor(Date.now() / 30_000);
   assert.equal((await call("/auth/mfa/verify", { method: "POST", cookie, body: { code: totpAt(secret, step) } })).status, 200);
 
+  // From here on the setting is on (STAFF_MFA_REQUIRED=true): an account with an app must enter its code.
+  const { env } = await import("../src/config/env.ts");
+  env.staffMfaRequired = true;
+  t.after(() => { env.staffMfaRequired = false; });
   const challenge = createHash("sha256").update(randomBytes(32).toString("base64url")).digest("base64url");
   const start = await fetch(`${base}/auth/google?${new URLSearchParams({ app: "daavios://google", challenge })}`, { redirect: "manual" });
   const code = `code-${Math.random()}`;
@@ -235,4 +239,27 @@ test("app Google sign-in: staff with an authenticator get the second-step token,
   const ok = await call("/auth/mfa/verify", { method: "POST", body: { mfaToken: token, code: totpAt(secret, step + 1) } });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.ok(sessionCookie(ok));
+});
+
+test("“keep me signed in” makes the session last 30 days; otherwise 8 hours", async () => {
+  const before = outbox.length;
+  assert.equal((await call("/auth/register", { method: "POST", body: { name: "Keep Me", email: "keep@example.com", password: "long-enough-1" } })).status, 201);
+  const link = new URL(linkIn(outbox[before]));
+  assert.equal((await call(link.pathname.replace("/api/v1", "") + link.search)).status, 302);
+  const maxAge = (r) => Number(r.setCookie?.match(/medaudit_session=[^;]*;[^,]*?Max-Age=(\d+)/i)?.[1]);
+  const short = await call("/auth/login", { method: "POST", body: { email: "keep@example.com", password: "long-enough-1" } });
+  assert.equal(short.status, 200);
+  assert.equal(maxAge(short), 8 * 60 * 60);
+  const long = await call("/auth/login", { method: "POST", body: { email: "keep@example.com", password: "long-enough-1", remember: true } });
+  assert.equal(long.status, 200);
+  assert.equal(maxAge(long), 30 * 24 * 60 * 60);
+  // the 30-day token itself is accepted
+  assert.equal((await call("/auth/me", { cookie: sessionCookie(long) })).status, 200);
+  // Google: the choice travels through the sign-in round trip
+  const start = await fetch(`${base}/auth/google?remember=1`, { redirect: "manual" });
+  const to = new URL(start.headers.get("location"));
+  const code = `code-keep-${Math.random()}`;
+  googleProfiles.set(code, { sub: "g-keep", email: "keep@example.com", emailVerified: true, name: "Keep Me" });
+  const back = await fetch(`${base}/auth/google/callback?state=${to.searchParams.get("state")}&code=${code}`, { redirect: "manual", headers: { cookie: start.headers.get("set-cookie").split(";")[0] } });
+  assert.equal(maxAge({ setCookie: back.headers.get("set-cookie") }), 30 * 24 * 60 * 60);
 });

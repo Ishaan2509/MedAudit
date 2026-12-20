@@ -31,8 +31,8 @@ export function accountRouter(getServices: () => Promise<Services>) {
     if (!userId || !body.data?.code) return void bad(res, 401, "UNAUTHENTICATED", "Sign in again");
     const { auth } = await getServices();
     try {
-      const session = await auth.verifyMfa(userId, body.data.code);
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      const session = await auth.verifyMfa(userId, body.data.code, auth.mfaRemember(body.data.mfaToken));
+      setSessionCookie(res, session.token, session.expiresInSeconds);
       res.json({ data: { user: session.user } });
     } catch (error) { if (sendAuthError(res, error)) return; throw error; }
   });

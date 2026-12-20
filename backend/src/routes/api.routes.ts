@@ -33,7 +33,7 @@ export async function kickJobs(services: Services, res: Response) {
   return [];
 }
 
-const credentials = z.object({ email: z.string().min(3).max(254), password: z.string().min(1).max(200) });
+const credentials = z.object({ email: z.string().min(3).max(254), password: z.string().min(1).max(200), remember: z.boolean().optional() });
 const registration = credentials.extend({ name: z.string().min(2).max(100) });
 const actionBody = z.object({ args: z.array(z.unknown()).max(8) });
 const preferencesBody = z.object({ language: z.enum(["English", "Hindi"]), email: z.boolean() });
@@ -95,8 +95,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
         const sent = token ? await sendMail(user.email, verificationEmail(user.name, `${appBase(req)}/api/v1/auth/verify-email?token=${encodeURIComponent(token)}`)) : false;
         return void res.status(201).json({ data: { needsVerification: true, emailSent: sent, email: user.email } });
       }
-      const session = auth.sessionFor(user);
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      const session = auth.sessionFor(user, body.data.remember);
+      setSessionCookie(res, session.token, session.expiresInSeconds);
       res.status(201).json({ data: { needsVerification: false, user: session.user } });
     } catch (error) {
       if (sendAuthError(res, error)) return;
@@ -153,11 +153,11 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (!body.success) return void bad(res, 400, "VALIDATION", "Email and password are required");
     const { auth } = await getServices();
     try {
-      const session = await auth.login(body.data.email, body.data.password);
+      const session = await auth.login(body.data.email, body.data.password, body.data.remember);
       const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
       // Staff with an authenticator app (or when it is required) get a short-lived token for the second step, not a session.
-      if (mfa.needed) return void res.json({ data: { mfaRequired: true, enrolled: mfa.enrolled, mfaToken: auth.signMfaToken(session.user.id) } });
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      if (mfa.needed) return void res.json({ data: { mfaRequired: true, enrolled: mfa.enrolled, mfaToken: auth.signMfaToken(session.user.id, body.data.remember) } });
+      setSessionCookie(res, session.token, session.expiresInSeconds);
       res.json({ data: { user: session.user } });
     } catch (error) {
       if (sendAuthError(res, error)) return;
@@ -173,7 +173,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const pkce = newPkce();
     const app = appReturn(req.query.app, req.query.challenge);
     if (req.query.app !== undefined && !app) return void res.redirect(302, `${appBase(req)}/login?error=google-failed`);
-    res.cookie(GOOGLE_COOKIE, auth.signGoogleState({ state, verifier: pkce.verifier, next: safeNext(req.query.next), app }), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/api/v1/auth/google" });
+    res.cookie(GOOGLE_COOKIE, auth.signGoogleState({ state, verifier: pkce.verifier, next: safeNext(req.query.next), app, remember: req.query.remember === "1" }), { httpOnly: true, sameSite: "lax", secure: env.cookieSecure, maxAge: 10 * 60 * 1000, path: "/api/v1/auth/google" });
     res.redirect(302, google.authorizeUrl({ redirectUri: googleRedirectUri(req), state, codeChallenge: pkce.challenge }));
   });
 
@@ -187,15 +187,17 @@ export function apiRouter(getServices: () => Promise<Services>) {
     if (!saved || typeof req.query.state !== "string" || req.query.state !== saved.state || typeof req.query.code !== "string") return void fail("google-expired");
     try {
       const profile = await google.exchange({ code: req.query.code, redirectUri: googleRedirectUri(req), codeVerifier: saved.verifier });
-      const session = await auth.signInWithGoogle(profile);
+      // The app always stays signed in; on the website it is the "keep me signed in" box ticked before "Continue with Google".
+      const remember = !!saved.app || !!saved.remember;
+      const session = await auth.signInWithGoogle(profile, remember);
       const mfa = await auth.mfaStatus(session.user.id, env.staffMfaRequired);
       if (saved.app) {
         // Staff and admins still owe their authenticator code: the app gets the same short-lived second-step token the site uses (no session yet).
-        if (mfa.needed) return void res.redirect(302, `${saved.app.redirect}?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
+        if (mfa.needed) return void res.redirect(302, `${saved.app.redirect}?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id, remember))}&enrolled=${mfa.enrolled ? 1 : 0}`);
         return void res.redirect(302, `${saved.app.redirect}?code=${encodeURIComponent(await auth.issueAppCode(session.user.id, saved.app.challenge))}`);
       }
-      if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id))}&enrolled=${mfa.enrolled ? 1 : 0}`);
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      if (mfa.needed) return void res.redirect(302, `${appBase(req)}/login?mfa=${encodeURIComponent(auth.signMfaToken(session.user.id, remember))}&enrolled=${mfa.enrolled ? 1 : 0}`);
+      setSessionCookie(res, session.token, session.expiresInSeconds);
       const home = session.user.role === "staff" ? "/admin/dashboard" : session.user.role === "admin" ? "/admin/site" : "/dashboard";
       const next = saved.next && (session.user.role === "patient") !== saved.next.startsWith("/admin") ? saved.next : home;
       // New Google accounts still need a language and a password; the welcome page collects both and then continues to `next`.
@@ -216,7 +218,7 @@ export function apiRouter(getServices: () => Promise<Services>) {
     const { auth } = await getServices();
     try {
       const session = await auth.redeemAppCode(body.data.code, body.data.verifier);
-      setSessionCookie(res, session.token, auth.tokenTtlSeconds);
+      setSessionCookie(res, session.token, session.expiresInSeconds);
       res.json({ data: { user: session.user } });
     } catch (error) {
       if (sendAuthError(res, error)) return;

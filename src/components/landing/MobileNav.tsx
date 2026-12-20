@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { NAV_LINKS, ROUTES } from "./site";
+import { NAV_LINKS } from "./site";
+import { AccountLinks } from "./AccountLinks";
 import { InstallApp } from "@/components/pwa/InstallApp";
 
 /** Mobile menu: a disclosure button that opens a panel below the header. Escape closes it and returns focus. */
@@ -56,12 +57,7 @@ export function MobileNav() {
           </ul>
         </nav>
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Link href={ROUTES.login} onClick={close} className="grid h-12 place-items-center rounded-full border border-forest/25 bg-white text-sm font-semibold text-forest">
-            Login
-          </Link>
-          <Link href={ROUTES.signup} onClick={close} className="grid h-12 place-items-center rounded-full bg-forest text-sm font-semibold text-white">
-            Get Started
-          </Link>
+          <AccountLinks variant="mobile" onNavigate={close} />
         </div>
         <div className="mt-3 text-center"><InstallApp className="h-12 w-full justify-center !rounded-full !text-sm" /></div>
       </div>

@@ -212,7 +212,7 @@ test("new notifications are emailed once, with no case details", async () => {
   assert.equal(sentMail.length, count);
 });
 
-test("staff authenticator app: setup, second step at sign-in, code reuse blocked", async () => {
+test("staff authenticator app: setup, second step at sign-in, code reuse blocked", async (t) => {
   const { totpAt } = await import("../src/services/totp.ts");
   const email = "mfa-staff@medaudit.example";
   await services.auth.createStaff({ name: "MFA Staff", email, password: "long-staff-password" });
@@ -224,6 +224,10 @@ test("staff authenticator app: setup, second step at sign-in, code reuse blocked
   assert.match(setup.json.data.otpauthUrl, /^otpauth:\/\/totp\//);
   const step = Math.floor(Date.now() / 30_000);
   assert.equal((await call("/auth/mfa/verify", { method: "POST", cookie, body: { code: totpAt(secret, step) } })).status, 200);
+  // From here on the setting is on (STAFF_MFA_REQUIRED=true): an account with an app must enter its code.
+  const { env } = await import("../src/config/env.ts");
+  env.staffMfaRequired = true;
+  t.after(() => { env.staffMfaRequired = false; });
   // Next sign-in needs the second step; the password alone gives no session.
   const login = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
   assert.equal(login.json.data.mfaRequired, true);
@@ -372,4 +376,20 @@ test("expert-review fee: due after intake, blocks expert review, paid by verifie
   assert.equal((await act(staff, "updateCaseStatus", second, "Expert Review", "Review", "")).json.data.result.ok, false);
   await ok("waive", act(staff, "waivePayment", { caseId: second, reason: "Hardship" }));
   await ok("expert review", act(staff, "updateCaseStatus", second, "Expert Review", "Review", ""));
+});
+
+test("STAFF_MFA_REQUIRED=false: staff who set up an authenticator sign in with just their password", async () => {
+  const { totpAt } = await import("../src/services/totp.ts");
+  const { env } = await import("../src/config/env.ts");
+  assert.equal(env.staffMfaRequired, false);
+  const email = "mfa-off@medaudit.example";
+  await services.auth.createStaff({ name: "MFA Off", email, password: "long-staff-password" });
+  const first = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
+  const cookie = cookieOf(first);
+  const secret = (await call("/auth/mfa/setup", { method: "POST", cookie, body: {} })).json.data.secret;
+  assert.equal((await call("/auth/mfa/verify", { method: "POST", cookie, body: { code: totpAt(secret, Math.floor(Date.now() / 30_000)) } })).status, 200);
+  const again = await call("/auth/login", { method: "POST", body: { email, password: "long-staff-password" } });
+  assert.equal(again.status, 200);
+  assert.equal(again.json.data.mfaRequired, undefined, "no code is asked for while the setting is off");
+  assert.ok(cookieOf(again), "the password alone gives a session");
 });

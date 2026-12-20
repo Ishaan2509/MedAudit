@@ -11,6 +11,9 @@ import type { AdminRole } from "../../../src/lib/cms/schema.ts";
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
+/** "Keep me signed in": the session (and its cookie) lasts 30 days instead of 8 hours. */
+const REMEMBER_TTL_SECONDS = 30 * 24 * 60 * 60;
+const ttlFor = (remember?: boolean) => (remember ? REMEMBER_TTL_SECONDS : TOKEN_TTL_SECONDS);
 const VERIFY_TTL_SECONDS = 24 * 60 * 60;
 const RESET_TTL_SECONDS = 60 * 60;
 /** Minimum gap between two emails of the same kind to the same account. */
@@ -71,7 +74,7 @@ export class AuthService {
     return { user: record, needsVerification };
   }
 
-  async login(emailRaw: string, password: string): Promise<{ user: AuthUser; token: string }> {
+  async login(emailRaw: string, password: string, remember = false): Promise<{ user: AuthUser; token: string; expiresInSeconds: number }> {
     const user = await this.users.findByEmail(emailKeyOf(emailRaw));
     if (user?.lockedUntil && user.lockedUntil > Date.now()) throw new AuthError(429, "Too many failed attempts. Try again in a few minutes.");
     // Google-only accounts have no password, so the comparison always fails for them (with the same timing).
@@ -85,7 +88,7 @@ export class AuthService {
     }
     if (user.emailVerified === false) throw new AuthError(403, "Confirm your email address first. We emailed you a link; check your inbox and spam folder.", "EMAIL_NOT_VERIFIED");
     if (user.failedAttempts || user.lockedUntil) await this.users.update(user.id, { failedAttempts: 0, lockedUntil: undefined });
-    return { user: publicUser(user), token: this.sign(user) };
+    return this.sessionFor(user, remember);
   }
 
   // ── email links: stateless signed tokens, one purpose each ──
@@ -154,11 +157,11 @@ export class AuthService {
    * Signs in with a Google account. Google must have verified the email. One email is one account: an existing account
    * with the same mailbox is linked to the Google identity, otherwise a new patient account is created (never staff).
    */
-  async signInWithGoogle(profile: GoogleProfile): Promise<{ user: AuthUser; token: string; created: boolean; onboarding: Onboarding }> {
+  async signInWithGoogle(profile: GoogleProfile, remember = false): Promise<{ user: AuthUser; token: string; expiresInSeconds: number; created: boolean; onboarding: Onboarding }> {
     if (!profile.emailVerified) throw new AuthError(403, "Your Google account's email address is not verified");
     const email = normaliseEmail(profile.email);
     if (!isEmail(email)) throw new AuthError(403, "Your Google account has no usable email address");
-    const finish = (record: UserRecord, created: boolean) => ({ user: publicUser(record), token: this.sign(record), created, onboarding: this.onboardingFor(record) });
+    const finish = (record: UserRecord, created: boolean) => ({ ...this.sessionFor(record, remember), created, onboarding: this.onboardingFor(record) });
     const linked = await this.users.findByGoogleSub(profile.sub);
     if (linked) return finish(linked, false);
     const key = emailKeyOf(email);
@@ -181,7 +184,8 @@ export class AuthService {
   }
 
   async findUserByEmail(emailRaw: string) { return this.users.findByEmail(emailKeyOf(emailRaw)); }
-  sessionFor(user: UserRecord) { return { user: publicUser(user), token: this.sign(user) }; }
+  /** A new session. remember: "keep me signed in" (30 days instead of 8 hours). expiresInSeconds is the cookie lifetime to set. */
+  sessionFor(user: UserRecord, remember = false) { const expiresInSeconds = ttlFor(remember); return { user: publicUser(user), token: this.sign(user, undefined, expiresInSeconds), expiresInSeconds }; }
 
   /** What the person still has to do after their first sign-in (patients only): pick a language, and set a password if they came through Google. */
   onboardingFor(user: UserRecord, role?: Role): Onboarding {
@@ -203,8 +207,8 @@ export class AuthService {
   }
 
   /** A session token. It names the role being acted as (`r`); verify() re-checks it against the account on every request. */
-  sign(user: UserRecord, role?: Role) {
-    return jwt.sign({ sub: user.id, r: activeRoleOf(user, role) }, this.secret, { expiresIn: TOKEN_TTL_SECONDS, algorithm: "HS256" });
+  sign(user: UserRecord, role?: Role, ttlSeconds = TOKEN_TTL_SECONDS) {
+    return jwt.sign({ sub: user.id, r: activeRoleOf(user, role) }, this.secret, { expiresIn: ttlSeconds, algorithm: "HS256" });
   }
   get tokenTtlSeconds() { return TOKEN_TTL_SECONDS; }
 
@@ -245,13 +249,13 @@ export class AuthService {
   }
 
   /** Short-lived signed state for the Google round trip (CSRF state, PKCE verifier, where to land afterwards). */
-  signGoogleState(input: { state: string; verifier: string; next?: string; app?: AppReturn }) { return jwt.sign({ g: input }, this.secret, { expiresIn: 10 * 60, algorithm: "HS256" }); }
-  readGoogleState(token: string | undefined): { state: string; verifier: string; next?: string; app?: AppReturn } | undefined {
+  signGoogleState(input: { state: string; verifier: string; next?: string; app?: AppReturn; remember?: boolean }) { return jwt.sign({ g: input }, this.secret, { expiresIn: 10 * 60, algorithm: "HS256" }); }
+  readGoogleState(token: string | undefined): { state: string; verifier: string; next?: string; app?: AppReturn; remember?: boolean } | undefined {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: ["HS256"] });
-      const g = typeof payload === "object" ? (payload as { g?: { state?: unknown; verifier?: unknown; next?: unknown; app?: AppReturn } }).g : undefined;
-      return g && typeof g.state === "string" && typeof g.verifier === "string" ? { state: g.state, verifier: g.verifier, next: typeof g.next === "string" ? g.next : undefined, app: typeof g.app?.redirect === "string" && typeof g.app.challenge === "string" ? g.app : undefined } : undefined;
+      const g = typeof payload === "object" ? (payload as { g?: { state?: unknown; verifier?: unknown; next?: unknown; app?: AppReturn; remember?: unknown } }).g : undefined;
+      return g && typeof g.state === "string" && typeof g.verifier === "string" ? { state: g.state, verifier: g.verifier, next: typeof g.next === "string" ? g.next : undefined, app: typeof g.app?.redirect === "string" && typeof g.app.challenge === "string" ? g.app : undefined, remember: g.remember === true } : undefined;
     } catch { return undefined; }
   }
 
@@ -264,14 +268,15 @@ export class AuthService {
     await this.users.update(userId, { appSignInNonce: nonce });
     return this.signPurpose("app", { u: userId, c: challenge, n: nonce }, APP_CODE_TTL_SECONDS);
   }
-  async redeemAppCode(code: string, verifier: string): Promise<{ user: AuthUser; token: string }> {
+  async redeemAppCode(code: string, verifier: string): Promise<{ user: AuthUser; token: string; expiresInSeconds: number }> {
     const claims = this.readPurpose(code, "app");
     const user = claims?.u ? await this.users.findById(claims.u) : undefined;
     if (!claims || !user || claims.n !== user.appSignInNonce || claims.c !== createHash("sha256").update(verifier).digest("base64url")) {
       throw new AuthError(400, "That Google sign-in attempt expired. Please try again.", "BAD_CODE");
     }
     await this.users.update(user.id, { appSignInNonce: undefined });
-    return this.sessionFor(user);
+    // The installed app keeps people signed in, like other phone apps; they can still sign out from it.
+    return this.sessionFor(user, true);
   }
 
   /** Demo accounts matching the seeded cases. Only created when SEED_DEMO_DATA=true. Older demo accounts get their email added. */
@@ -296,15 +301,21 @@ export class AuthService {
   }
 
   // ── staff second factor (TOTP) ──
-  /** Whether this account must pass a second factor before it gets a session. */
+  /**
+   * Whether this account must pass a second factor before it gets a session. STAFF_MFA_REQUIRED is the only switch:
+   * off, nobody is asked (even accounts that set up an app earlier; their setup is kept for when it is turned back on);
+   * on, staff and admins without an app are asked to set one up, and those with one enter its code. Patients never are.
+   */
   async mfaStatus(userId: string, required: boolean) {
     const user = await this.users.findById(userId);
     const enrolled = !!user?.mfa?.enabledAt;
-    return { needed: !!user && holdsPrivilegedRole(user) && (enrolled || required), enrolled };
+    return { needed: required && !!user && holdsPrivilegedRole(user), enrolled };
   }
   /** A 10-minute token proving the password step passed; it is not a session token. */
-  signMfaToken(userId: string) { return this.signPurpose("mfa", { uid: userId }, 10 * 60); }
+  signMfaToken(userId: string, remember = false) { return this.signPurpose("mfa", remember ? { uid: userId, rm: "1" } : { uid: userId }, 10 * 60); }
   readMfaToken(token: string | undefined) { return this.readPurpose(token, "mfa")?.uid; }
+  /** Whether the person ticked "keep me signed in" before the code step. */
+  mfaRemember(token: string | undefined) { return this.readPurpose(token, "mfa")?.rm === "1"; }
   async startMfaSetup(userId: string) {
     const user = await this.users.findById(userId);
     if (!user || !holdsPrivilegedRole(user)) throw new AuthError(403, "Only staff and admin accounts use an authenticator app");
@@ -314,7 +325,7 @@ export class AuthService {
     return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
   }
   /** Checks a 6-digit code; the first correct code also completes enrolment. Locks after repeated failures like passwords. */
-  async verifyMfa(userId: string, code: string) {
+  async verifyMfa(userId: string, code: string, remember = false) {
     const user = await this.users.findById(userId);
     if (!user?.mfa?.secret) throw new AuthError(400, "Set up an authenticator app first");
     if (user.lockedUntil && user.lockedUntil > Date.now()) throw new AuthError(429, "Too many failed attempts. Try again in a few minutes.");
@@ -325,7 +336,7 @@ export class AuthService {
       throw new AuthError(401, "That code is not correct. Check the time on your phone and use the newest code.");
     }
     await this.users.update(user.id, { failedAttempts: 0, mfa: { ...user.mfa, lastStep: step, enabledAt: user.mfa.enabledAt ?? Date.now() } });
-    return this.sessionFor(user);
+    return this.sessionFor(user, remember);
   }
   /** Admin reset (lost phone): the person enrols again at next sign-in. */
   async resetMfa(userId: string) { await this.users.update(userId, { mfa: undefined }); }

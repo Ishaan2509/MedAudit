@@ -104,6 +104,7 @@ test("email accounts: register, sign in (any letter case), wrong password, no ph
 test("Google sign-in: new patient account, PKCE and state checked, existing email linked, unverified email refused", async () => {
   const created = await googleRoundTrip({ sub: "g-1", email: "New.Google@gmail.com", emailVerified: true, name: "Google Person" }, "/cases");
   assert.equal(created.status, 302);
+  // joined=google marks a brand-new account so the welcome page can count the sign-up in analytics.
   assert.equal(created.location, "https://app.example.test/welcome?next=%2Fcases&joined=google", "a new Google account first picks a language and a password");
   const cookie = sessionCookie(created);
   assert.ok(cookie, "a session cookie is set");
