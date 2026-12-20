@@ -7,12 +7,15 @@ import { ROUTES } from "@/components/landing/site";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { getPageContent, listEntries } from "@/lib/server/api-bundle";
 import { breadcrumbs, graph, organization, pageMetadata } from "@/lib/seo";
+import { priceFor } from "@/lib/server/pricing";
 
 export const metadata: Metadata = pageMetadata({ title: "Services and pricing", description: "Medical bill audit, insurance claim review, expert review and guided next steps: what each Daavios service includes.", path: "/services" });
 
 export default async function ServicesPage() {
-  const [c, services] = await Promise.all([getPageContent("servicesPage"), listEntries("services")]);
-  const priced = services.filter((item) => item.price);
+  const [c, listed] = await Promise.all([getPageContent("servicesPage"), listEntries("services")]);
+  // Every service shows a price: what an admin typed, otherwise Free (or the live expert-review fee).
+  const services = listed.map((item) => { const { price, note } = priceFor(item); return Object.assign({}, item, { price, priceNote: note }); });
+  const priced = services;
   return (
     <PageShell eyebrow={c.eyebrow} title={c.title} intro={c.intro}>
       <JsonLd data={graph(organization, breadcrumbs([{ name: "Services", path: "/services" }]))} />
