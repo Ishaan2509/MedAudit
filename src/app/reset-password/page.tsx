@@ -29,7 +29,7 @@ function ResetForm() {
   return (
     <main className="grid min-h-screen place-items-center bg-[#fffbf7] px-6 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></div>
+        <Link href="/" aria-label="Daavios home page" className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></Link>
         <h1 className="font-serif text-3xl text-[#164d40]">Choose a new password</h1>
         {!token ? <p className="mt-4 rounded-xl bg-[#fffaf0] p-4 text-sm text-[#80611f]">This link is incomplete. <Link href="/forgot-password" className="font-semibold underline">Request a new one</Link>.</p> :
           <form onSubmit={submit} className="mt-6 space-y-5">

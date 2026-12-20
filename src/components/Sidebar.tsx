@@ -32,7 +32,7 @@ export function Sidebar() {
 
   const content = (
     <>
-      <Link href="/dashboard" className="flex items-center gap-3 px-3 py-2">
+      <Link href="/" className="flex items-center gap-3 px-3 py-2" aria-label="Daavios home page">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#164d40] text-lg font-bold text-white">D</span>
         {!collapsed && <span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span>}
       </Link>

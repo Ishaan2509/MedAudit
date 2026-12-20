@@ -20,7 +20,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-[#fffbf7] px-6 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></div>
+        <Link href="/" aria-label="Daavios home page" className="mb-8 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></Link>
         <h1 className="font-serif text-3xl text-[#164d40]">Reset your password</h1>
         {sent ? <>
           <p className="mt-4 rounded-xl bg-[#f0f8f4] p-4 text-sm leading-6 text-[#65756f]">If an account uses <b>{email.trim()}</b>, we have emailed it a link to choose a new password. The link works for one hour. Check your spam folder if you do not see it.</p>

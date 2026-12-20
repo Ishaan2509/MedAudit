@@ -114,7 +114,7 @@ function LoginForm() {
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.05fr_.95fr]">
       <section className="hidden flex-col justify-between bg-[#164d40] p-12 text-white lg:flex">
-        <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-xl font-bold text-[#164d40]">D</span><span className="font-serif text-2xl">Daavios</span></div>
+        <Link href="/" aria-label="Daavios home page" className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-xl font-bold text-[#164d40]">D</span><span className="font-serif text-2xl">Daavios</span></Link>
         <div className="max-w-xl">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#a7d7c5]">Understand your bill</p>
           <h1 className="mt-5 font-serif text-5xl leading-tight">Clear answers for difficult medical bills.</h1>
@@ -124,7 +124,7 @@ function LoginForm() {
       </section>
       <section className="grid place-items-center bg-[#fffbf7] px-6 py-12">
         <div className="w-full max-w-md">
-          <div className="mb-10 flex items-center gap-3 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></div>
+          <Link href="/" aria-label="Daavios home page" className="mb-10 flex items-center gap-3 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#164d40] text-white">D</span><span className="font-serif text-xl font-bold text-[#164d40]">Daavios</span></Link>
           <h2 className="font-serif text-3xl text-[#164d40]">{creating ? "Create your account" : "Welcome back"}</h2>
           <p className="mt-2 text-sm text-[#718079]">{creating ? "Patients can register here. Internal staff accounts are created by an administrator." : "Sign in to continue to your cases."}</p>
           {pendingEmail ? <div className="mt-6 rounded-xl border border-[#cfe5da] bg-[#f0f8f4] p-4 text-sm leading-6 text-[#34554a]" role="status">
