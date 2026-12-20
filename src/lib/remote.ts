@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { getSession, setSession, type Session } from "./session.ts";
 import type { BlogPost, BlogSummary } from "./blog.ts";
 import { setLanguage, type Language } from "./i18n-store.ts";
+import { analytics } from "./analytics.ts";
 
 export const API_MODE = process.env.NEXT_PUBLIC_DATA_ADAPTER === "api";
 const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
@@ -185,6 +186,7 @@ export type RegisterResult = { ok: true; needsVerification: false } | { ok: true
 export async function register(name: string, email: string, password: string): Promise<RegisterResult> {
   const reply = await request<{ needsVerification: boolean; emailSent?: boolean; user?: ApiUser }>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
   if (reply.status !== 201 || !reply.data) return { ok: false, message: reply.message ?? "Could not create the account", code: reply.code };
+  analytics.signUp("email");
   if (reply.data.needsVerification) return { ok: true, needsVerification: true, emailSent: !!reply.data.emailSent };
   if (reply.data.user) { authEpoch++; setSession(toSession(reply.data.user)); }
   await Promise.all([refreshRemoteState(), refreshMe()]);

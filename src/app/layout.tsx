@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { StoreProvider } from "@/components/StoreProvider";
 import { LanguageSync } from "@/components/LanguageSync";
 import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
+import { Analytics } from "@/components/Analytics";
 import { SITE_URL } from "@/components/landing/site";
 import { HOME_TITLE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import "./globals.css";
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LanguageSync />
         <RegisterServiceWorker />
         <Toaster richColors position="top-right" />
+        <Analytics />
       </body>
     </html>
   );

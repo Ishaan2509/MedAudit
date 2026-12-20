@@ -104,7 +104,7 @@ test("email accounts: register, sign in (any letter case), wrong password, no ph
 test("Google sign-in: new patient account, PKCE and state checked, existing email linked, unverified email refused", async () => {
   const created = await googleRoundTrip({ sub: "g-1", email: "New.Google@gmail.com", emailVerified: true, name: "Google Person" }, "/cases");
   assert.equal(created.status, 302);
-  assert.equal(created.location, "https://app.example.test/welcome?next=%2Fcases", "a new Google account first picks a language and a password");
+  assert.equal(created.location, "https://app.example.test/welcome?next=%2Fcases&joined=google", "a new Google account first picks a language and a password");
   const cookie = sessionCookie(created);
   assert.ok(cookie, "a session cookie is set");
   assert.equal((await call("/auth/me", { cookie })).json.data.user.name, "Google Person");
@@ -131,7 +131,7 @@ test("Google sign-in: new patient account, PKCE and state checked, existing emai
   const cancelled = await fetch(`${base}/auth/google/callback?error=access_denied`, { redirect: "manual" });
   assert.equal(cancelled.headers.get("location"), "https://app.example.test/login?error=google-cancelled");
   const evil = await googleRoundTrip({ sub: "g-5", email: "evil@example.com", emailVerified: true, name: "x" }, "//evil.example/steal");
-  assert.equal(evil.location, "https://app.example.test/welcome?next=%2Fdashboard");
+  assert.equal(evil.location, "https://app.example.test/welcome?next=%2Fdashboard&joined=google");
   // a Google-only account cannot be signed into with any password
   assert.equal((await call("/auth/login", { method: "POST", body: { email: "new.google@gmail.com", password: "anything-at-all" } })).status, 401);
   // the signed state cookie must never work as a session

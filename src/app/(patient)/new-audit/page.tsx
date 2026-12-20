@@ -7,6 +7,7 @@ import { Check, FileText, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
 import { createAuditCase } from "@/lib/services";
 import { uploadCaseFiles } from "@/lib/remote";
+import { analytics } from "@/lib/analytics";
 
 const steps=["Audit type","Hospital details","Insurance","Documents","Consent","Review"];
 const types=[
@@ -103,6 +104,7 @@ export default function NewAuditPage() {
       consents:{documentProcessing:consent,expertReview:expertReviewConsent,thirdPartyProcessing:thirdPartyConsent},
     });
     if(!result.ok){submitting.current=false;setBusy(false);toast.error(result.message);return;}
+    analytics.caseSubmitted(result.item.caseType);
     const uploaded=await uploadCaseFiles(result.item.id,files.map(({file})=>file));
     if(!uploaded.ok)toast.error(`Case ${result.item.id} was created, but ${uploaded.failed.join(", ")} did not upload. Upload ${uploaded.failed.length===1?"it":"them"} again from the notice on the case page.`,{duration:15000});
     else toast.success(`Audit case ${result.item.id} created`);

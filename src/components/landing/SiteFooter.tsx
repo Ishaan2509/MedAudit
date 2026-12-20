@@ -1,5 +1,6 @@
 import type { Content } from "@/lib/cms/schema";
 import { InstallApp } from "@/components/pwa/InstallApp";
+import { AnalyticsChoiceLink } from "@/components/Analytics";
 import Link from "next/link";
 import { Logo } from "./Logo";
 import { ROUTES } from "./site";
@@ -80,7 +81,10 @@ export function SiteFooter({ site }: { site: Content }) {
             {site.disclaimer}
           </p>
         </div>
-        <p className="mt-6 text-xs text-ink-muted">© {new Date().getFullYear()} Daavios. Sample data shown on this site is fictional.</p>
+        <p className="mt-6 text-xs text-ink-muted">
+          © {new Date().getFullYear()} Daavios. Sample data shown on this site is fictional.{" "}
+          <AnalyticsChoiceLink className="underline underline-offset-4 hover:text-forest" />
+        </p>
       </div>
     </footer>
   );

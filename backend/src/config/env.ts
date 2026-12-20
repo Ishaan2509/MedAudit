@@ -34,6 +34,10 @@ const envSchema = z.object({
   JOBS_MODE: z.enum(["inline", "deferred"]).optional(),
   /** Vercel Cron sends "Authorization: Bearer <CRON_SECRET>" to /api/v1/cron/daily. */
   CRON_SECRET: z.string().optional(),
+  /** Comma-separated addresses emailed when the server or the site hits an unexpected error (needs RESEND_API_KEY). */
+  ALERT_EMAILS: z.string().optional(),
+  /** Comma-separated addresses that receive the daily sign-up and conversion report (needs RESEND_API_KEY and CRON_SECRET). */
+  REPORT_EMAILS: z.string().optional(),
   /** "true" makes every staff account set up an authenticator app before it can use the workbench. */
   STAFF_MFA_REQUIRED: z.enum(["true", "false"]).default("false"),
   /** Razorpay (test or live keys) for the expert-review fee. Without keys expert review is free. */
@@ -69,6 +73,10 @@ if (parsed.data.RESEND_API_KEY && !parsed.data.EMAIL_FROM) {
 if (parsed.data.EXTRACTION_MODE === "ai" && (!parsed.data.GEMINI_API_KEY || !parsed.data.GEMINI_MODEL)) {
   throw new Error("Invalid backend environment: GEMINI_API_KEY and GEMINI_MODEL are required when EXTRACTION_MODE=ai");
 }
+function emailList(raw: string | undefined) {
+  return (raw ?? "").split(",").map((address) => address.trim()).filter((address) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
+}
+
 function parseKey(raw: string | undefined) {
   if (!raw) return undefined;
   const key = /^[0-9a-f]{64}$/i.test(raw.trim()) ? Buffer.from(raw.trim(), "hex") : Buffer.from(raw.trim(), "base64");
@@ -85,6 +93,8 @@ export const env = {
   corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
   fileEncryptionKey: parseKey(parsed.data.FILE_ENCRYPTION_KEY),
   emailEnabled: !!parsed.data.RESEND_API_KEY,
+  alertEmails: emailList(parsed.data.ALERT_EMAILS),
+  reportEmails: emailList(parsed.data.REPORT_EMAILS),
   googleEnabled: !!parsed.data.GOOGLE_CLIENT_ID && !!parsed.data.GOOGLE_CLIENT_SECRET,
   appUrl: (parsed.data.APP_URL as string | undefined)?.replace(/\/+$/, ""),
   jobsMode: parsed.data.JOBS_MODE ?? (process.env.VERCEL ? "deferred" : "inline"),

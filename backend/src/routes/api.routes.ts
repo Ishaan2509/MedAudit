@@ -200,7 +200,8 @@ export function apiRouter(getServices: () => Promise<Services>) {
       const next = saved.next && (session.user.role === "patient") !== saved.next.startsWith("/admin") ? saved.next : home;
       // New Google accounts still need a language and a password; the welcome page collects both and then continues to `next`.
       const welcome = session.onboarding.language || session.onboarding.password;
-      res.redirect(302, `${appBase(req)}${welcome ? `/welcome?next=${encodeURIComponent(next)}` : next}`);
+      // joined=google lets the welcome page count a new sign-up in analytics (once; it removes the marker).
+      res.redirect(302, `${appBase(req)}${welcome ? `/welcome?next=${encodeURIComponent(next)}${session.created ? "&joined=google" : ""}` : next}`);
     } catch (error) {
       if (error instanceof AuthError) return void fail(error.status === 403 ? "google-unverified" : "google-conflict");
       console.error(`[google] ${error instanceof Error ? error.message : String(error)}`);

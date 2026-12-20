@@ -11,6 +11,7 @@ import { sendAuthError } from "./http.js";
 import { COOKIE_NAME as COOKIE_NAME_FOR_DELETE } from "../middleware/auth.js";
 import { STAFF_ROLES, type StaffRole } from "../../../src/lib/engine/prd-types.ts";
 import { hasCaseAccess } from "../../../src/lib/engine/store-core.ts";
+import { computeAcquisition, dailyReportEmail, istDay } from "../services/acquisition-report.js";
 
 const safeEqual = (a: string | undefined, b: string | undefined) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** Daily housekeeping steps registered by later features (reminders, retention). Each returns a short summary. */
@@ -28,6 +29,17 @@ export const dailyTasks: Array<[string, DailyTask]> = [
     const ids = (outcome.body as { documentIds?: string[] }).documentIds ?? [];
     for (const fileId of ids) await services.files.remove(fileId);
     return outcome.body.message;
+  }],
+  // Yesterday's sign-ups, bills, fees and feedback (plus the last 7 days) to REPORT_EMAILS.
+  ["acquisition-report", async (services) => {
+    if (!env.reportEmails.length) return "skipped: REPORT_EMAILS not set";
+    if (!services.mailer) return "skipped: email is off (RESEND_API_KEY)";
+    const yesterday = istDay(Date.now() - 86_400_000);
+    const [users, snapshot] = await Promise.all([services.users.list(), services.runner.read((state) => ({ cases: state.cases, feedback: state.feedback }))]);
+    const week = computeAcquisition(users, snapshot, { days: 7, to: yesterday });
+    const mail = dailyReportEmail(week.days[week.days.length - 1], week, env.appUrl ? `${env.appUrl}/admin/metrics` : undefined);
+    await Promise.all(env.reportEmails.map((to) => services.mailer!.send({ to, ...mail })));
+    return `sent to ${env.reportEmails.length} address(es)`;
   }],
 ];
 import { parseReferenceCsv } from "../../../src/lib/engine/reference-lookup.ts";
@@ -95,6 +107,17 @@ export function prdRouter(getServices: () => Promise<Services>) {
     }
     console.log(`[cron] ${JSON.stringify(summary)}`);
     res.json({ data: summary });
+  });
+
+  // ── growth report: sign-ups and conversions per day, for staff and super admins (admin Metrics page) ──
+  router.get("/admin/reports/acquisition", requireUser, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "staff" && !(user.role === "admin" && (user.adminRole ?? "super") === "super")) return void bad(res, 403, "FORBIDDEN", "Staff or super admins only");
+    const days = Number(req.query.days ?? 30);
+    const services = await getServices();
+    const [users, snapshot] = await Promise.all([services.users.list(), services.runner.read((state) => ({ cases: state.cases, feedback: state.feedback }))]);
+    res.set("Cache-Control", "no-store");
+    res.json({ data: computeAcquisition(users, snapshot, { days: Number.isFinite(days) ? days : 30 }) });
   });
 
   // ── expert-review fee (Razorpay) ──

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { act } from "@/lib/actions";
 import { apiCall, apiResultCall } from "@/lib/remote";
+import { analytics } from "@/lib/analytics";
 import type { AuditCase } from "@/lib/engine/store-core";
 import { Badge, Notice, Section, danger, formValues, input, primary, show } from "./ui";
 
@@ -36,6 +37,7 @@ export function PaymentPanel({ item }: { item: AuditCase }) {
       notes: { caseId: item.id }, theme: { color: "#1e7a5f" },
       handler: async (r: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
         const result = await apiResultCall("/payments/verify", { method: "POST", body: JSON.stringify({ caseId: item.id, orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }) });
+        if (result.ok) analytics.feePaid(r.razorpay_order_id, order.data!.amount / 100);
         show(result); setBusy(false);
       },
       modal: { ondismiss: () => setBusy(false) },

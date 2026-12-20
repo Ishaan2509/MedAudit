@@ -2,6 +2,7 @@
 // Product and quality metrics (PRD success metrics). Figures come from the cases this staff member can see.
 import { useStore } from "@/lib/store";
 import { computeMetrics } from "@/lib/metrics";
+import { GrowthReport } from "@/components/prd/GrowthReport";
 
 const pct = (v?: number) => (v === undefined ? "—" : `${Math.round(v * 100)}%`);
 const inr = (v: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(v);
@@ -29,6 +30,7 @@ export default function MetricsPage() {
       <Tile label="Expert-review fees" value={`${m.operations.feesPaid} paid`} hint={`${m.operations.feesDue} due · ${m.operations.feesWaived} waived`}/>
     </div>
     <div className="grid gap-6 lg:grid-cols-2"><Bars title="Cases by status" rows={m.cases.byStatus}/><Bars title="Patient feedback by type" rows={m.feedback.byType}/></div>
+    <GrowthReport/>
     <p className="text-xs text-[#718079]">Extraction accuracy against labelled bills is measured separately with <code>npm run eval:extraction</code>.</p>
   </div>;
 }

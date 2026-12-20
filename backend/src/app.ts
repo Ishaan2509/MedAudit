@@ -9,6 +9,7 @@ import { healthRouter } from "./routes/health.routes.js";
 import { apiRouter } from "./routes/api.routes.js";
 import { blogRouter } from "./routes/blog.routes.js";
 import { cmsRouter } from "./routes/cms.routes.js";
+import { monitoringRouter } from "./routes/monitoring.routes.js";
 import type { PageKey } from "../../src/lib/cms/pages.ts";
 import type { CollectionKey } from "../../src/lib/cms/collections.ts";
 import { authenticate } from "./middleware/auth.js";
@@ -54,6 +55,7 @@ app.get("/", (_req, res) => {
   res.status(200).json({ data: { service: "medaudit-api", apiVersion: "v1" } });
 });
 app.use("/api/v1/health", healthRouter);
+app.use("/api/v1/client-errors", monitoringRouter(getServices));
 app.use("/api/v1/blog", authenticate(getServices), blogRouter(getServices));
 app.use("/api/v1/site", authenticate(getServices), cmsRouter(getServices));
 app.use("/api/v1", authenticate(getServices), apiRouter(getServices));

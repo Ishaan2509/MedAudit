@@ -12,6 +12,7 @@ import {
 import { escalationSteps, disputedAmount, type StepState } from "@/lib/escalation";
 import { renderReportHtml } from "@/lib/report-export";
 import { API_MODE, evidencePackUrl } from "@/lib/remote";
+import { analytics } from "@/lib/analytics";
 
 const input = "mt-1 h-10 w-full rounded-lg border border-[#dce7e1] bg-white px-3 text-sm font-normal";
 const button = "rounded-lg bg-[#1e7a5f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
@@ -100,7 +101,7 @@ export function FeedbackPanel({ item, actor }: { item: AuditCase; actor: string 
     const result = await submitFeedback({ caseId: item.id, type: String(data.get("type")) as FeedbackItem["type"], message: String(data.get("message") ?? ""), actor });
     setBusy(false);
     notify(result);
-    if (result.ok) form.reset();
+    if (result.ok) { analytics.feedbackSent(String(data.get("type"))); form.reset(); }
   };
   return <section className="surface p-6">
     <h2 className="font-semibold">Report a problem with this case</h2>
@@ -207,4 +208,39 @@ export function ClaimPanel({ item, actor, isStaff = false }: { item: AuditCase; 
       </form>
     </section>
   </div>;
+}
+
+const RATING_PREFIX = "Service rating:";
+const RATING_LABELS = ["Very poor", "Poor", "Okay", "Good", "Excellent"];
+
+/** Once a report is published, asks the patient for a 1–5 rating and an optional comment. Saved as feedback ("Other"),
+ *  so it appears in the staff Feedback queue and the metrics, and asked only once per case. */
+export function RatingPrompt({ item, actor }: { item: AuditCase; actor: string }) {
+  const feedback = useFeedback(item.id);
+  const [rating, setRating] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  if (!item.reportApproved || feedback.some((entry) => entry.message.startsWith(RATING_PREFIX))) return done ? <p className="surface p-5 text-sm font-semibold text-[#164d40]" role="status">Thank you for your rating.</p> : null;
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rating) { toast.error("Choose a rating from 1 to 5"); return; }
+    const comment = String(new FormData(event.currentTarget).get("comment") ?? "").trim();
+    setBusy(true);
+    const result = await submitFeedback({ caseId: item.id, type: "Other", message: `${RATING_PREFIX} ${rating}/5 (${RATING_LABELS[rating - 1]}).${comment ? ` ${comment}` : ""}`.slice(0, 2000), actor });
+    setBusy(false);
+    if (!result.ok) { notify(result); return; }
+    analytics.feedbackSent(`rating_${rating}`);
+    setDone(true);
+  };
+  return <section className="surface p-6">
+    <h2 className="font-semibold">How useful was this review?</h2>
+    <p className="mt-1 text-sm text-[#65756f]">Your answer helps us improve. It takes a few seconds.</p>
+    <form onSubmit={submit} className="mt-4 grid gap-3">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Rating from 1 to 5">
+        {RATING_LABELS.map((label, index) => <button key={label} type="button" role="radio" aria-checked={rating === index + 1} onClick={() => setRating(index + 1)} className={`rounded-xl border px-3 py-2 text-sm ${rating === index + 1 ? "border-[#1e7a5f] bg-[#1e7a5f] text-white" : "border-[#dce7e1] text-[#52635d]"}`}>{index + 1} · {label}</button>)}
+      </div>
+      <label className="text-sm font-medium">Anything we could do better? (optional)<textarea name="comment" maxLength={1500} rows={3} className="mt-1 w-full rounded-lg border border-[#dce7e1] p-3 text-sm font-normal"/></label>
+      <div><button disabled={busy} className={button}>Send rating</button></div>
+    </form>
+  </section>;
 }

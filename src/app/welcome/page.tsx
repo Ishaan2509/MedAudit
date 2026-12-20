@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { API_MODE, refreshMe, savePreferences, setInitialPassword, useOnboarding } from "@/lib/remote";
 import { setLanguage, useLanguage, type Language } from "@/lib/i18n-store";
 import { homeFor, useSession } from "@/lib/session";
+import { analytics } from "@/lib/analytics";
 
 /** First sign-in: choose a language, and (for Google sign-ups) create a password so email sign-in works too. */
 export default function WelcomePage() { return <Suspense fallback={null}><Welcome /></Suspense>; }
@@ -23,6 +24,14 @@ function Welcome() {
   const rawNext = params.get("next");
   const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/admin") ? rawNext : "/dashboard";
   useEffect(() => { if (API_MODE) void refreshMe(); }, []);
+  // The server adds joined=google only when Google sign-in has just created the account: count it once, then drop the marker.
+  useEffect(() => {
+    if (params.get("joined") !== "google") return;
+    analytics.signUp("google");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("joined");
+    window.history.replaceState(null, "", url);
+  }, [params]);
   useEffect(() => { if (!session) router.replace("/login"); else if (session.role !== "patient") router.replace(homeFor(session.role)); }, [session, router]);
   // Already finished (or nothing to do): go on to the app.
   useEffect(() => { if (onboarding && !onboarding.language && !onboarding.password) router.replace(next); }, [onboarding, next, router]);

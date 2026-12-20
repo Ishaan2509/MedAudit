@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { apiCall } from "@/lib/remote";
+import { analytics } from "@/lib/analytics";
 import { input, label, submit, trap } from "./fields";
 
 export function ContactForm({ topics, topic, consent, success }: { topics: string[]; topic?: string; consent: string; success: string }) {
@@ -16,7 +17,7 @@ export function ContactForm({ topics, topic, consent, success }: { topics: strin
     setError(undefined);
     const reply = await apiCall("/site/enquiries", { method: "POST", body: JSON.stringify({ ...values, consent: values.consent === "on" }) });
     setBusy(false);
-    if (reply.status === 201) setSent(true);
+    if (reply.status === 201) { analytics.enquirySent(String(values.topic ?? "")); setSent(true); }
     else setError(reply.message ?? "Your message could not be sent. Please try again.");
   };
 

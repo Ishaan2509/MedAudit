@@ -3,6 +3,7 @@ import { connectDatabase } from "./config/database.js";
 import { EngineRunner } from "./services/engine-runner.js";
 import { AuthService } from "./services/auth.js";
 import { ResendMailer, type Mailer } from "./services/mailer.js";
+import { configureAlerts } from "./services/alerts.js";
 import { EncryptedFileStore, MemoryFileStore, MemoryStateStore, MongoFileStore, MongoStateStore, type FileStore, type StateStore } from "./store/state-store.js";
 import { GoogleOAuthClient, type GoogleClient } from "./services/google.js";
 import { GeminiBillExtractor, GeminiSupportingReader, type BillExtractor, type SupportingReader } from "./services/extraction.js";
@@ -47,6 +48,7 @@ export function buildServices(options: BuildOptions = {}): Services {
   const runner = new EngineRunner(state, { maxUploadBytes: options.maxUploadBytes ?? env.maxUploadBytes, seedDemoData: options.seedDemoData ?? env.seedDemoData, demoExtraction: extractionMode === "demo" });
   const google = options.google === undefined ? (env.googleEnabled ? new GoogleOAuthClient(env.GOOGLE_CLIENT_ID!, env.GOOGLE_CLIENT_SECRET!) : undefined) : options.google ?? undefined;
   const mailer = options.mailer === undefined ? (env.emailEnabled ? new ResendMailer(env.RESEND_API_KEY!, env.EMAIL_FROM!) : undefined) : options.mailer ?? undefined;
+  configureAlerts({ mailer, to: env.alertEmails });
   const reader = options.reader === undefined ? (extractionMode === "ai" ? new GeminiSupportingReader() : undefined) : options.reader ?? undefined;
   const translator = options.translator === undefined ? (env.GEMINI_API_KEY && env.GEMINI_MODEL ? new GeminiTranslator() : undefined) : options.translator ?? undefined;
   const references: ReferenceStore = kind === "memory" ? new MemoryReferenceStore() : new MongoReferenceStore();
